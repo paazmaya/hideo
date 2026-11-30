@@ -75,3 +75,4 @@ typings/
 Thumbs.db
 .nyc_output/
 *.xml
+.vscode/

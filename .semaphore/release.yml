@@ -15,7 +15,13 @@ global_job_config:
   prologue:
     commands:
       - checkout
-      - 'command -v rustup >/dev/null || curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal'
+      - |
+        set -e
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/rust-lang/rustup/28d1352dbcb436d3111c3594b9e1588e94950464/rustup-init.sh -o rustup-init.sh
+          RUSTUP_VERSION=1.29.0 sh rustup-init.sh -y --profile minimal
+          rm rustup-init.sh
+        fi
       - export PATH="$HOME/.cargo/bin:$PATH"
       - rustup show
       - rustc -V && cargo -V
@@ -61,9 +67,12 @@ blocks:
       jobs:
         - name: create draft release
           commands:
-            # The four build blocks pushed their archives to the workflow artifact store; this job
-            # starts on a clean machine, so fetch them first.
-            - for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin; do artifact pull workflow "hideo-${SEMAPHORE_GIT_TAG}-${target}.tar.gz"; artifact pull workflow "hideo-${SEMAPHORE_GIT_TAG}-${target}.tar.gz.sha256"; done
+            - |
+              set -e
+              for target in x86_64-unknown-linux-gnu x86_64-apple-darwin; do
+                artifact pull workflow "hideo-${SEMAPHORE_GIT_TAG}-${target}.tar.gz"
+                artifact pull workflow "hideo-${SEMAPHORE_GIT_TAG}-${target}.tar.gz.sha256"
+              done
             - ls -l hideo-*.tar.gz*
             - gh release view "${SEMAPHORE_GIT_TAG}" || gh release create "${SEMAPHORE_GIT_TAG}" --draft --title "${SEMAPHORE_GIT_TAG}" --notes "Release ${SEMAPHORE_GIT_TAG}"
             - gh release upload "${SEMAPHORE_GIT_TAG}" --clobber hideo-${SEMAPHORE_GIT_TAG}-*.tar.gz hideo-${SEMAPHORE_GIT_TAG}-*.tar.gz.sha256

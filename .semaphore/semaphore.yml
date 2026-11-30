@@ -34,11 +34,16 @@ global_job_config:
   prologue:
     commands:
       - checkout
-      - 'command -v rustup >/dev/null || curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal'
+      - |
+        set -e
+        if ! command -v rustup >/dev/null; then
+          curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/rust-lang/rustup/28d1352dbcb436d3111c3594b9e1588e94950464/rustup-init.sh -o rustup-init.sh
+          RUSTUP_VERSION=1.29.0 sh rustup-init.sh -y --profile minimal
+          rm rustup-init.sh
+        fi
       - export PATH="$HOME/.cargo/bin:$PATH"
       - rustup show
       - rustc -V && cargo -V
-      - cargo fetch --locked
       
 blocks:
   # fmt, clippy, tests and the reproducibility check share one machine and one `target` directory,
@@ -58,8 +63,10 @@ blocks:
         - name: fmt, clippy, test, build
           commands:
             # cargo-binstall downloads the test tools instead of compiling them.
-            - curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
-            - cargo binstall --no-confirm --locked cargo-deny cargo-nextest cargo-llvm-cov
+            - |
+              set -o pipefail
+              curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/4d49f1d1ac88532b821c23d8f99c7ead3753d536/install-from-binstall-release.sh | BINSTALL_VERSION=1.29.0 bash
+            - cargo binstall --no-confirm --locked cargo-deny@0.22.2 cargo-nextest@0.9.152 cargo-llvm-cov@0.9.2
             - cargo deny check
             - cargo fmt --all --check
             - cargo clippy --all-targets --locked -- -D warnings
