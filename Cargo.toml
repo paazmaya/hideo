@@ -1,9 +1,9 @@
 [package]
 name = "hideo"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.92"
-description = "A standalone Rust CLI for building PDF books from Markdown"
+description = "A standalone Rust CLI for building highly accessible PDF books from Markdown"
 license = "MIT"
 repository = "https://github.com/paazmaya/hideo"
 readme = "README.md"
@@ -14,10 +14,10 @@ default = ["native-diagrams"]
 native-diagrams = ["dep:mermaid-rs-renderer"]
 
 [dependencies]
-clap = { version = "4.6.9", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
-toml = "1.2.2"
-serde_json = "1.0.154"
+toml = "1.2.3"
+serde_json = "1.0.157"
 markdown-frontmatter = { version = "0.5.1", default-features = false, features = ["yaml"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 typst = "=0.15.1"
@@ -32,7 +32,7 @@ percent-encoding = "2.3.2"
 walkdir = "2.5.1"
 alphanumeric-sort = "1.5.8"
 rayon = "1.12.0"
-blake3 = "1.8.7"
+blake3 = "1.8.9"
 thiserror = "2.0.21"
 tempfile = "3.27.0"
 wait-timeout = "0.2.1"

@@ -44,7 +44,7 @@ global_job_config:
       - export PATH="$HOME/.cargo/bin:$PATH"
       - rustup show
       - rustc -V && cargo -V
-      
+
 blocks:
   # fmt, clippy, tests and the reproducibility check share one machine and one `target` directory,
   # so Typst is compiled once. The binary for the reproducibility check is the one `cargo test`
