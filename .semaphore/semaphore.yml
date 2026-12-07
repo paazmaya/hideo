@@ -58,6 +58,8 @@ blocks:
           - cache restore cargo-registry-linux-$(checksum Cargo.lock),cargo-registry-linux
           - cargo fetch --locked
           - cache restore target-linux-$(checksum Cargo.lock),target-linux
+          - sudo apt-get update
+          - sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev xvfb
 
       jobs:
         - name: fmt, clippy, test, build
@@ -70,14 +72,14 @@ blocks:
             - cargo deny check
             - cargo fmt --all --check
             - cargo clippy --all-targets --locked -- -D warnings
-            - cargo nextest run --profile ci --locked
+            - HIDEO_REQUIRE_SEKIEN=1 cargo nextest run --profile ci --locked
             - export SOURCE_DATE_EPOCH=1700000000
             - ./target/debug/hideo build --input tests/fixtures/full --output out1 --jobs 1
             - ./target/debug/hideo build --input tests/fixtures/full --output out2 --jobs 4
             - for f in out1/*.pdf; do cmp "$f" "out2/$(basename "$f")"; done
             - artifact push workflow out1 --destination fixture-pdfs
             - unset SOURCE_DATE_EPOCH
-            - cargo test --locked --no-default-features
+            - HIDEO_REQUIRE_SEKIEN=1 cargo test --locked --no-default-features
             - rustup toolchain install 1.92.0 --profile minimal
             - CARGO_TARGET_DIR="$PWD/target-msrv" cargo +1.92.0 check --lib --locked
             - rustup toolchain install nightly-2026-11-21 --profile minimal --component llvm-tools-preview

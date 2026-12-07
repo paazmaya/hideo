@@ -61,6 +61,7 @@ build: off
 test_script:
   - ps: |
       $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+      $env:HIDEO_REQUIRE_SEKIEN = "1"
       $tag = $env:APPVEYOR_REPO_TAG -eq "true"
 
       if ($tag) {

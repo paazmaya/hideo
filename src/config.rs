@@ -140,8 +140,9 @@ impl Default for ContentsConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum DiagramBackendConfig {
-    Native,
     #[default]
+    Sekien,
+    Native,
     External,
     Off,
 }
@@ -156,15 +157,15 @@ pub struct DiagramsConfig {
     /// Path to a Mermaid config JSON. When absent the embedded default theme is used.
     pub theme: Option<String>,
     /// With `backend = "native"`: render *every* diagram type natively. By default only the
-    /// types that passed the M7 gate are rendered natively and the rest go to `command`.
+    /// types that passed the M7 gate are rendered natively and the rest go to sekien.
     pub native_only: bool,
 }
 
 impl Default for DiagramsConfig {
     fn default() -> Self {
         Self {
-            backend: DiagramBackendConfig::Native,
-            command: "gazu".to_string(),
+            backend: DiagramBackendConfig::Sekien,
+            command: "mmdc".to_string(),
             args: [
                 "-i", "{input}", "-o", "{output}", "-c", "{theme}", "-e", "svg",
             ]
@@ -319,14 +320,11 @@ impl Config {
         if 2.0 * self.cover.panel_margin_mm >= 297.0 {
             errors.push("cover.panel_margin_mm must be less than half the page height".to_string());
         }
-        let needs_external_diagrams = self.diagrams.backend == DiagramBackendConfig::External
-            || (self.diagrams.backend == DiagramBackendConfig::Native
-                && !self.diagrams.native_only);
-        if needs_external_diagrams && self.diagrams.command.trim().is_empty() {
-            errors.push(
-                "diagrams.command must not be empty when an external diagram renderer is needed"
-                    .to_string(),
-            );
+        if self.diagrams.backend == DiagramBackendConfig::External
+            && self.diagrams.command.trim().is_empty()
+        {
+            errors
+                .push("diagrams.command must not be empty with backend = \"external\"".to_string());
         }
         if self.accessibility.pdf_ua && !self.accessibility.tagged {
             errors.push(
@@ -457,23 +455,24 @@ title = "T"
         assert!(c.accessibility.pdf_ua && c.accessibility.tagged);
         assert_eq!(c.ignore_prefixes, vec!["_", "."]);
         assert_eq!(c.build.cache_dir, ".hideo-cache");
-        assert_eq!(c.diagrams.backend, DiagramBackendConfig::Native);
-        assert_eq!(c.diagrams.command, "gazu");
+        assert_eq!(c.diagrams.backend, DiagramBackendConfig::Sekien);
+        assert_eq!(c.diagrams.command, "mmdc");
         assert!(c.links.auto_mailto);
         assert!(c.diagnostics.suppress_warnings.is_empty());
     }
 
     #[test]
-    fn native_backend_requires_a_fallback_command_unless_native_only() {
+    fn only_external_backend_requires_a_command() {
         let err = load(&format!(
             "{MINIMAL}\n[diagrams]\nbackend = \"native\"\ncommand = \"\"\n"
+        ));
+        assert!(err.is_ok());
+
+        let err = load(&format!(
+            "{MINIMAL}\n[diagrams]\nbackend = \"external\"\ncommand = \"\"\n"
         ))
         .unwrap_err();
-        assert!(
-            err.0.contains("external diagram renderer is needed"),
-            "{}",
-            err.0
-        );
+        assert!(err.0.contains("backend = \"external\""), "{}", err.0);
 
         load(&format!(
             "{MINIMAL}\n[diagrams]\nbackend = \"native\"\ncommand = \"\"\nnative_only = true\n"
@@ -555,7 +554,7 @@ title = "T"
             ))
             .is_ok()
         );
-        assert!(load(&format!("{MINIMAL}\n[diagrams]\ncommand = \"\"\n")).is_err());
+        assert!(load(&format!("{MINIMAL}\n[diagrams]\ncommand = \"\"\n")).is_ok());
         assert!(load(&MINIMAL.replace("title = \"T\"", "title = \"\"")).is_err());
         let too_wide = MINIMAL.replace("title = \"T\"", "title = \"T\"\npanel_width_mm = 180");
         let err = load(&too_wide).unwrap_err();

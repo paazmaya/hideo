@@ -3,6 +3,13 @@
 Notable changes to Hideo (秀雄), following
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## Unreleased
+
+- **Breaking:** diagrams now use the embedded `sekien` WebView backend by default. The
+  `mermaid-rs-renderer` backend remains available with `backend = "native"`, and mmdc-compatible
+  external renderers remain available with `backend = "external"`. Hideo no longer implements
+  the `gazu` Pandoc-filter protocol.
+
 ## `v0.2.0` (2026-12-07)
 
 - **Breaking:** native flowchart and state diagram rendering is now enabled by default. Other

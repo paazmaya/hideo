@@ -17,6 +17,7 @@ allow = [
   "BSL-1.0",
   "0BSD",
   "CC0-1.0",
+  "MPL-2.0",
   "Unicode-3.0",
   "Unlicense",
   "Zlib",

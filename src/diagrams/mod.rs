@@ -1,12 +1,12 @@
 //! Diagram rendering (plan 7.7, F15).
 //!
-//! The backend is a command contract: an `mmdc`-compatible CLI (`mmdr` has the same flags).
-//! Whatever the backend, [`check_svg`] enforces the post-conditions: the output is an SVG and it
-//! contains no `<foreignObject>` (Typst renders those incorrectly, labels vanish).
+//! Sekien is the default in-process backend. mermaid-rs and command-based backends remain
+//! available. Whatever the backend, [`check_svg`] enforces the post-conditions.
 
 pub mod external;
 #[cfg(feature = "native-diagrams")]
 pub mod native;
+pub mod sekien;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -97,6 +97,24 @@ pub trait DiagramRenderer: Send + Sync {
     /// Identity used in the cache key (name plus version information).
     fn cache_id(&self) -> String {
         self.name()
+    }
+    /// Render diagrams in order. Backends with a streaming protocol override this to avoid
+    /// repeated startup costs.
+    fn render_many(
+        &self,
+        sources: &[String],
+        theme: &Theme,
+    ) -> Result<Vec<Result<String, DiagramError>>, DiagramError> {
+        let mut results = Vec::with_capacity(sources.len());
+        for source in sources {
+            let failed = self.render(source, theme);
+            let stop = failed.is_err();
+            results.push(failed);
+            if stop {
+                break;
+            }
+        }
+        Ok(results)
     }
 }
 
@@ -239,7 +257,7 @@ pub fn diagram_kind(source: &str) -> &str {
 /// Diagram types the native backend renders well enough for the book:
 /// the other types go to the fallback renderer. Sequence diagrams (grey, off-theme participant
 /// boxes) and class diagrams (members run together on one line) lost the side-by-side comparison
-/// with `mmdc` 12.2 and stay with the external renderer.
+/// with `mmdc` 12.2 and stay with the sekien renderer.
 pub const NATIVE_KINDS: &[&str] = &["graph", "flowchart", "stateDiagram", "stateDiagram-v2"];
 
 /// Routes each diagram to `primary` when its type is in `kinds`, and to `fallback` otherwise.
@@ -280,6 +298,40 @@ impl DiagramRenderer for RoutingRenderer {
             self.primary.cache_id(),
             self.fallback.cache_id()
         )
+    }
+
+    fn render_many(
+        &self,
+        sources: &[String],
+        theme: &Theme,
+    ) -> Result<Vec<Result<String, DiagramError>>, DiagramError> {
+        let mut primary = Vec::new();
+        let mut primary_indices = Vec::new();
+        let mut fallback = Vec::new();
+        let mut fallback_indices = Vec::new();
+        for (index, source) in sources.iter().enumerate() {
+            if self.chooses_primary(source) {
+                primary_indices.push(index);
+                primary.push(source.clone());
+            } else {
+                fallback_indices.push(index);
+                fallback.push(source.clone());
+            }
+        }
+
+        let primary_results = self.primary.render_many(&primary, theme)?;
+        let fallback_results = self.fallback.render_many(&fallback, theme)?;
+        let mut results = sources
+            .iter()
+            .map(|_| Err(DiagramError::RenderFailed("missing renderer result".into())))
+            .collect::<Vec<_>>();
+        for (index, result) in primary_indices.into_iter().zip(primary_results) {
+            results[index] = result;
+        }
+        for (index, result) in fallback_indices.into_iter().zip(fallback_results) {
+            results[index] = result;
+        }
+        Ok(results)
     }
 }
 
@@ -339,7 +391,7 @@ pub struct Occurrence {
     pub line: usize,
 }
 
-/// Collects diagram requests while pages are emitted; rendering happens afterwards, in parallel
+/// Collects diagram requests while pages are emitted; rendering happens afterwards, batched
 /// and deduplicated by source (plan 7.2 step 8).
 #[derive(Debug, Default)]
 pub struct DiagramCollector {
@@ -391,50 +443,125 @@ pub fn render_all(
     });
 
     let mut out = RenderedDiagrams::default();
+    let mut pending = Vec::new();
+    let mut terminal_failure = None;
     for (vpath, source) in entries {
-        let result = if source.trim().is_empty() {
-            Err(DiagramError::RenderFailed(
-                "the diagram is empty".to_string(),
-            ))
-        } else {
-            render_cached(renderer, theme, cache_dir, source)
-        };
         let occurrences = &collector.occurrences[vpath];
+        let key = disk_cache_key(source, theme, renderer);
+        let path = cache_dir.map(|d| d.join("diagrams").join(format!("{key}.svg")));
+        let cached = path
+            .as_ref()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|svg| check_svg(&svg).ok().map(|fonts| (svg, fonts)));
+        if let Some((svg, fonts)) = cached {
+            out.rendered += 1;
+            record_success(&mut out, vpath, svg, fonts, occurrences);
+            continue;
+        }
+        if source.trim().is_empty() {
+            terminal_failure = Some((source, occurrences));
+            break;
+        }
+        pending.push((vpath, source, path));
+    }
+
+    let sources: Vec<String> = pending
+        .iter()
+        .map(|(_, source, _)| (*source).clone())
+        .collect();
+    let results = match renderer.render_many(&sources, theme) {
+        Ok(results) => results,
+        Err(error) => {
+            if let Some((vpath, source, _)) = pending.first() {
+                let occurrences = &collector.occurrences[*vpath];
+                record_failure(
+                    &mut out,
+                    source,
+                    occurrences,
+                    renderer.name().as_str(),
+                    &error,
+                );
+            }
+            return out;
+        }
+    };
+
+    for ((vpath, source, path), result) in pending.into_iter().zip(results) {
+        let occurrences = &collector.occurrences[vpath];
+        let result = result.and_then(|svg| {
+            let svg = normalize_fonts(&svg);
+            let fonts = check_svg(&svg)?;
+            if let Some(path) = path {
+                let _ = write_cache(&path, svg.as_bytes());
+            }
+            Ok((svg, fonts))
+        });
         match result {
             Ok((svg, fonts)) => {
                 out.rendered += 1;
-                for font in fonts {
-                    for o in occurrences {
-                        out.warnings.push(
-                            Warning::new(
-                                WarningCode::W010,
-                                format!(
-                                    "diagram text uses font-family `{font}`, which is not embedded; set the diagram theme's fontFamily to \"Readex Pro\""
-                                ),
-                            )
-                            .with_location(o.page.clone(), o.line),
-                        );
-                    }
-                }
-                out.svgs.insert(vpath.clone(), svg);
+                record_success(&mut out, vpath, svg, fonts, occurrences);
             }
             Err(e) => {
-                let occurrence = occurrences
-                    .iter()
-                    .min()
-                    .expect("a collected diagram has an occurrence");
-                out.errors.push(diagram_error(
-                    &occurrence.page,
-                    occurrence.line,
-                    source,
-                    &renderer.name(),
-                    &e,
-                ));
+                record_failure(&mut out, source, occurrences, renderer.name().as_str(), &e);
                 break;
             }
         }
     }
+    if out.errors.is_empty()
+        && let Some((source, occurrences)) = terminal_failure
+    {
+        record_failure(
+            &mut out,
+            source,
+            occurrences,
+            renderer.name().as_str(),
+            &DiagramError::RenderFailed("the diagram is empty".to_string()),
+        );
+    }
     out
+}
+
+fn record_success(
+    out: &mut RenderedDiagrams,
+    vpath: &str,
+    svg: String,
+    fonts: Vec<String>,
+    occurrences: &[Occurrence],
+) {
+    for font in fonts {
+        for occurrence in occurrences {
+            out.warnings.push(
+                Warning::new(
+                    WarningCode::W010,
+                    format!(
+                        "diagram text uses font-family `{font}`, which is not embedded; set the diagram theme's fontFamily to \"Readex Pro\""
+                    ),
+                )
+                .with_location(occurrence.page.clone(), occurrence.line),
+            );
+        }
+    }
+    out.svgs.insert(vpath.to_string(), svg);
+}
+
+fn record_failure(
+    out: &mut RenderedDiagrams,
+    source: &str,
+    occurrences: &[Occurrence],
+    renderer: &str,
+    error: &DiagramError,
+) {
+    let occurrence = occurrences
+        .iter()
+        .min()
+        .expect("a collected diagram has an occurrence");
+    out.errors.push(diagram_error(
+        &occurrence.page,
+        occurrence.line,
+        source,
+        renderer,
+        error,
+    ));
 }
 
 /// The error format of plan F15.
@@ -669,6 +796,54 @@ classDiagram
             calls: Default::default(),
             result,
         }
+    }
+
+    #[derive(Default)]
+    struct BatchFake {
+        batches: std::sync::Mutex<Vec<Vec<String>>>,
+    }
+
+    impl DiagramRenderer for BatchFake {
+        fn render(&self, _source: &str, _theme: &Theme) -> Result<String, DiagramError> {
+            panic!("render_many is used for batched backends")
+        }
+
+        fn name(&self) -> String {
+            "batch-fake".into()
+        }
+
+        fn render_many(
+            &self,
+            sources: &[String],
+            _theme: &Theme,
+        ) -> Result<Vec<Result<String, DiagramError>>, DiagramError> {
+            self.batches.lock().unwrap().push(sources.to_vec());
+            Ok(sources
+                .iter()
+                .map(|source| Ok(format!("<svg>{source}</svg>")))
+                .collect())
+        }
+    }
+
+    #[test]
+    fn render_all_batches_only_cache_misses() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut collector = DiagramCollector::default();
+        collector.request("a.md", 1, "graph A");
+        collector.request("b.md", 2, "sequenceDiagram\nA->>B: hi");
+        let renderer = BatchFake::default();
+
+        let first = render_all(&collector, &renderer, &Theme::embedded(), Some(dir.path()));
+        assert!(first.errors.is_empty());
+        assert_eq!(renderer.batches.lock().unwrap().len(), 1);
+        assert_eq!(renderer.batches.lock().unwrap()[0].len(), 2);
+
+        collector.request("c.md", 3, "pie\n\"one\": 1");
+        let second = render_all(&collector, &renderer, &Theme::embedded(), Some(dir.path()));
+        assert!(second.errors.is_empty());
+        let batches = renderer.batches.lock().unwrap();
+        assert_eq!(batches.len(), 2);
+        assert_eq!(batches[1], ["pie\n\"one\": 1"]);
     }
 
     #[test]

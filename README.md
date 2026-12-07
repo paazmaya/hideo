@@ -7,9 +7,9 @@
 
 `hideo` turns a folder of Markdown pages and images into one PDF book per _tier_
 (a tier is a folder such as `required`, `additional`, `bonus`). It is a single binary: the
-[Typst](https://typst.app) compiler and PDF exporter are embedded. Flowcharts and state
-diagrams render in-process; other [Mermaid](https://mermaid.js.org) diagram types use the
-external renderer configured in `hideo.toml` (default: `gazu`).
+[Typst](https://typst.app) compiler and PDF exporter are embedded. [Mermaid](https://mermaid.js.org)
+diagrams are rendered by default with the embedded [`sekien`](https://crates.io/crates/sekien)
+WebView backend. The mermaid-rs and mmdc-compatible backends remain available.
 
 What you get: a full-bleed cover, a contents page with page numbers, one hero image per
 page, working internal links, styled tables whose header row repeats across pages,
@@ -25,9 +25,11 @@ What is still to do is listed in [PLAN.md](PLAN.md).
 
 Building needs [Rust](https://www.rust-lang.org) 1.92 or newer, installed with
 [rustup](https://rustup.rs).
+On Linux, install WebKitGTK and Xvfb before building/running (`libwebkit2gtk-4.1-dev`,
+`libgtk-3-dev`, and `xvfb` on Ubuntu). Windows uses WebView2 and macOS uses WebKit.
 
 ```sh
-cargo install --path .  # Rust 1.92 or newer; native diagram support is included by default
+cargo install --path .  # Rust 1.92 or newer; sekien and native diagram support are included
 ```
 
 ## Quick start
@@ -171,21 +173,23 @@ in a separate PDF and are reported as _outside this PDF_.
 
 A ` ```mermaid ` code block becomes an image. Give it alt text after the fence language:
 ` ```mermaid "How the pieces connect" `, or use `accTitle:` / `accDescr:` lines. Diagrams are
-by default rendered in-process for flowcharts and state diagrams. Other diagram types use
-[`gazu`](https://crates.io/crates/gazu), which must be installed and available on `PATH`.
-Hideo speaks its Pandoc-filter protocol and passes the Mermaid theme through `GAZU_CONFIG`.
-Configure another external renderer under `[diagrams]`: [`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer)
-also works, as does [`mmdc`](https://github.com/mermaid-js/mermaid-cli), which needs
-[Node.js](https://nodejs.org) and a Chromium browser. On Windows use `command = "mmdc.cmd"`
-if `mmdc` is not found. External renderer arguments are configured with `args`; the default
-arguments are for mmdc-compatible commands and are ignored by gazu. Results are cached, so only
-changed diagrams are rendered again.
+rendered by default with [`sekien`](https://crates.io/crates/sekien), which bundles Mermaid and
+uses the operating system WebView. No Node.js, Chromium, or separate renderer installation is
+needed. Linux builds need the WebKitGTK development libraries, and Linux execution needs Xvfb.
+
+Set `backend = "native"` to use the pure-Rust `mermaid-rs-renderer` for flowcharts and state
+diagrams; sekien renders the other diagram types. Set `backend = "external"` to use an
+mmdc-compatible command for every diagram. [`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer)
+and [`mmdc`](https://github.com/mermaid-js/mermaid-cli) work with this mode; mmdc also needs
+[Node.js](https://nodejs.org) and a Chromium browser. On Windows use `command = "mmdc.cmd"` if
+`mmdc` is not found. Configure external command arguments with `args`.
+
+Results are cached, so only changed diagrams are rendered again.
 Custom Mermaid themes inherit `Readex Pro` as `fontFamily` at the root and under
 `themeVariables` when those fields are omitted.
 
-Set `backend = "external"` to use the configured renderer for every diagram. Set
-`native_only = true` with `backend = "native"` to fail instead of using an external renderer
-for unsupported types.
+Set `native_only = true` with `backend = "native"` to fail instead of using sekien for diagram
+types unsupported by mermaid-rs-renderer. `timeout_s` applies only to external processes.
 
 ## Accessibility
 

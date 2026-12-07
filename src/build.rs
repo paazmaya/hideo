@@ -11,7 +11,10 @@ use typst::foundations::Datetime;
 
 use crate::compile::{self, PdfSettings, SourceMaps};
 use crate::config::{Config, DiagramBackendConfig};
-use crate::diagrams::{self, DiagramCollector, DiagramRenderer, Theme, external::ExternalRenderer};
+use crate::diagrams::{
+    self, DiagramCollector, DiagramRenderer, Theme, external::ExternalRenderer,
+    sekien::SekienRenderer,
+};
 use crate::discover::{self, SourcePage, TierSources};
 use crate::error::{DiagnosticCollector, ErrorCode, HideoError, Warning, WarningCode};
 use crate::images::{self, ImageSettings, ProcessedImage};
@@ -70,6 +73,12 @@ pub struct Outcome {
 
 /// Run the pipeline for the selected tiers.
 pub fn run(config: &Config, options: &Options) -> Outcome {
+    run_with_jobs(config, options, None)
+}
+
+/// Run the pipeline with a thread limit applied only to short-lived parallel image work.
+/// Diagram renderers remain on the calling (main) thread.
+pub fn run_with_jobs(config: &Config, options: &Options, jobs: Option<usize>) -> Outcome {
     let mut outcome = Outcome::default();
 
     // All configured tiers are discovered so links into other tiers can be recognised.
@@ -103,7 +112,7 @@ pub fn run(config: &Config, options: &Options) -> Outcome {
             .filter(|t| t.tier != tier.tier)
             .flat_map(|t| t.pages.iter().map(|p| p.rel_path.clone()))
             .collect();
-        let mut prepared = prepare_tier(config, tier, &others, options, cache_dir.as_deref());
+        let mut prepared = prepare_tier(config, tier, &others, options, cache_dir.as_deref(), jobs);
         suppress_warnings(config, &mut prepared.diag);
         let summary_pages: Vec<PageSummary> = prepared
             .pages
@@ -197,7 +206,7 @@ pub fn generate(config: &Config, options: &Options, tier_name: &str) -> Option<G
         Mode::Build(b) => Some(b.output.join(&config.build.cache_dir).into_std_path_buf()),
         Mode::Check => None,
     };
-    let prepared = prepare_tier(config, tier, &others, options, cache_dir.as_deref());
+    let prepared = prepare_tier(config, tier, &others, options, cache_dir.as_deref(), None);
     let mut diag = prepared.diag;
     suppress_warnings(config, &mut diag);
     Some(Generated {
@@ -330,6 +339,7 @@ fn prepare_tier(
     other_tier_pages: &[String],
     options: &Options,
     cache_dir: Option<&Path>,
+    jobs: Option<usize>,
 ) -> Prepared {
     let build_mode = matches!(options.mode, Mode::Build(_));
     let mut diag = DiagnosticCollector::default();
@@ -406,12 +416,8 @@ fn prepare_tier(
         diag.add_warning(w);
     }
 
-    // 3. Hero, cover and contents images.
-    let heroes = resolve_heroes(&pages, &abs_paths, &store, &mut diag);
-    let (hero_vpaths, cover_vpath, contents_vpath, hero_count) =
-        prepare_images(config, &tier.tier, &heroes, &mut store, &mut diag);
-
-    // 4. Diagrams.
+    // 3. Diagrams. Sekien owns a WebView event loop and must run on the main thread before
+    // the short-lived Rayon image pool is started.
     let mut diagram_count = 0;
     if let Mode::Build(b) = &options.mode {
         if diagrams_enabled && !collector.sources.is_empty() {
@@ -448,6 +454,11 @@ fn prepare_tier(
     } else {
         diagram_count = collector.sources.len();
     }
+
+    // 4. Hero, cover and contents images.
+    let heroes = resolve_heroes(&pages, &abs_paths, &store, &mut diag);
+    let (hero_vpaths, cover_vpath, contents_vpath, hero_count) =
+        prepare_images(config, &tier.tier, &heroes, &mut store, &mut diag, jobs);
 
     // 5. Assemble the virtual file tree.
     let mut previous_folders: Vec<String> = Vec::new();
@@ -590,6 +601,7 @@ fn diagram_renderer(
     backend: DiagramBackendConfig,
 ) -> Result<Box<dyn DiagramRenderer>, String> {
     match backend {
+        DiagramBackendConfig::Sekien => Ok(Box::new(SekienRenderer::new())),
         DiagramBackendConfig::External => Ok(Box::new(ExternalRenderer::new(
             &config.diagrams.command,
             &config.diagrams.args,
@@ -604,11 +616,7 @@ fn diagram_renderer(
             }
             Ok(Box::new(diagrams::RoutingRenderer {
                 primary: native,
-                fallback: Box::new(ExternalRenderer::new(
-                    &config.diagrams.command,
-                    &config.diagrams.args,
-                    config.diagrams.timeout_s,
-                )),
+                fallback: Box::new(SekienRenderer::new()),
                 kinds: diagrams::NATIVE_KINDS
                     .iter()
                     .map(|k| k.to_string())
@@ -660,6 +668,7 @@ fn prepare_images(
     heroes: &[Option<Utf8PathBuf>],
     store: &mut ImageStore,
     diag: &mut DiagnosticCollector,
+    jobs: Option<usize>,
 ) -> (Vec<Option<String>>, String, Option<String>, usize) {
     // Unique source files in a stable order, processed in parallel; results are looked up by
     // path so the order of work never leaks into the output (F19).
@@ -699,16 +708,37 @@ fn prepare_images(
             let list: Vec<Utf8PathBuf> = unique.into_iter().collect();
             let settings = store.settings.clone();
             let cache = store.cache_dir.clone();
-            list.par_iter()
-                .map(|p| {
-                    (
-                        p.clone(),
-                        images::process_file(p.as_std_path(), &settings, cache.as_deref()),
-                    )
-                })
-                .collect::<Vec<_>>()
-                .into_iter()
-                .collect()
+            let mut builder = rayon::ThreadPoolBuilder::new();
+            if let Some(jobs) = jobs {
+                builder = builder.num_threads(jobs);
+            }
+            match builder.build() {
+                Ok(pool) => pool.install(|| {
+                    list.par_iter()
+                        .map(|p| {
+                            (
+                                p.clone(),
+                                images::process_file(p.as_std_path(), &settings, cache.as_deref()),
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .collect()
+                }),
+                Err(error) => {
+                    diag.add_error(HideoError::new(
+                        ErrorCode::E007,
+                        format!("cannot start image worker threads: {error}"),
+                    ));
+                    list.into_iter()
+                        .map(|p| {
+                            let result =
+                                images::process_file(p.as_std_path(), &settings, cache.as_deref());
+                            (p, result)
+                        })
+                        .collect()
+                }
+            }
         };
     let distinct = results.len();
 
@@ -1251,6 +1281,23 @@ mod tests {
         assert!(diagram_renderer(&cfg, DiagramBackendConfig::Native).is_err());
         #[cfg(feature = "native-diagrams")]
         assert!(diagram_renderer(&cfg, DiagramBackendConfig::Native).is_ok());
+    }
+
+    #[test]
+    fn test_sekien_is_default_renderer() {
+        let cfg = minimal_config();
+        let renderer = diagram_renderer(&cfg, DiagramBackendConfig::Sekien).unwrap();
+        assert_eq!(renderer.name(), "sekien");
+        assert!(renderer.cache_id().contains("mermaid"));
+    }
+
+    #[cfg(feature = "native-diagrams")]
+    #[test]
+    fn test_native_renderer_falls_back_to_sekien() {
+        let cfg = minimal_config();
+        let renderer = diagram_renderer(&cfg, DiagramBackendConfig::Native).unwrap();
+        assert!(renderer.name().contains("mermaid-rs-renderer"));
+        assert!(renderer.name().contains("sekien"));
     }
 
     #[test]

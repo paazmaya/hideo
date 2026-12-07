@@ -65,21 +65,16 @@ fn select_tiers(config: &Config, requested: &[String]) -> Result<Vec<String>, Co
         .collect())
 }
 
-fn thread_pool(jobs: Option<usize>) -> Result<rayon::ThreadPool, ConfigError> {
-    let mut builder = rayon::ThreadPoolBuilder::new();
-    if let Some(n) = jobs {
-        if n == 0 {
-            return Err(ConfigError("--jobs must be at least 1".to_string()));
-        }
-        builder = builder.num_threads(n);
+fn validate_jobs(jobs: Option<usize>) -> Result<(), ConfigError> {
+    if jobs == Some(0) {
+        return Err(ConfigError("--jobs must be at least 1".to_string()));
     }
-    builder
-        .build()
-        .map_err(|e| ConfigError(format!("cannot start worker threads: {e}")))
+    Ok(())
 }
 
 fn backend_from_cli(config: &Config, flag: Option<DiagramBackend>) -> DiagramBackendConfig {
     match flag {
+        Some(DiagramBackend::Sekien) => DiagramBackendConfig::Sekien,
         Some(DiagramBackend::Native) => DiagramBackendConfig::Native,
         Some(DiagramBackend::External) => DiagramBackendConfig::External,
         Some(DiagramBackend::Off) => DiagramBackendConfig::Off,
@@ -110,7 +105,7 @@ fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, Config
             "warning: accessibility.pdf_ua is off; the PDF is not validated against PDF/UA-1"
         );
     }
-    let pool = thread_pool(args.jobs)?;
+    validate_jobs(args.jobs)?;
 
     let options = Options {
         source_dir: args.input.clone(),
@@ -124,7 +119,7 @@ fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, Config
         }),
     };
     let started = std::time::Instant::now();
-    let outcome = pool.install(|| build::run(&config, &options));
+    let outcome = build::run_with_jobs(&config, &options, args.jobs);
     let unresolved = report_unresolved(&config, &outcome.unresolved);
     let report = Report::new(&outcome.diagnostics, unresolved, outcome.stats.clone());
     let _ = report::write_text(
@@ -273,6 +268,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
+            backend_from_cli(&cfg, Some(DiagramBackend::Sekien)),
+            DiagramBackendConfig::Sekien
+        );
+        assert_eq!(
             backend_from_cli(&cfg, Some(DiagramBackend::External)),
             DiagramBackendConfig::External
         );
@@ -288,10 +287,10 @@ mod tests {
     }
 
     #[test]
-    fn test_thread_pool() {
-        assert!(thread_pool(Some(0)).is_err());
-        assert!(thread_pool(Some(1)).is_ok());
-        assert!(thread_pool(None).is_ok());
+    fn test_validate_jobs() {
+        assert!(validate_jobs(Some(0)).is_err());
+        assert!(validate_jobs(Some(1)).is_ok());
+        assert!(validate_jobs(None).is_ok());
     }
 
     #[test]

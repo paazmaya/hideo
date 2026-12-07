@@ -8,7 +8,7 @@ use clap::{Parser, Subcommand, ValueEnum};
     about = "Build PDF books from Markdown",
     long_about = "Build one accessible PDF book per tier folder from Markdown pages and images.
 
-The Typst compiler is embedded; the only optional external tool is a Mermaid renderer for diagrams.",
+The Typst compiler and sekien Mermaid renderer are embedded; external renderers remain optional.",
     after_help = "EXIT CODES:
   0  success
   1  content or build error (the message names the page and line)
@@ -120,6 +120,7 @@ pub struct ListArgs {
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum DiagramBackend {
+    Sekien,
     Native,
     External,
     Off,

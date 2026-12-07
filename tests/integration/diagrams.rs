@@ -259,6 +259,76 @@ fn real_mmdc_available() -> bool {
         .unwrap_or(false)
 }
 
+fn append_sequence_diagram(root: &Path) {
+    use std::io::Write;
+
+    let mut page = std::fs::OpenOptions::new()
+        .append(true)
+        .open(root.join("required/01_diagrams.md"))
+        .unwrap();
+    writeln!(
+        page,
+        "\n```mermaid \"A sequence\"\nsequenceDiagram\n  A->>B: Hello\n```"
+    )
+    .unwrap();
+}
+
+#[test]
+fn test_real_sekien_output_passes_the_post_conditions() {
+    if std::env::var_os("HIDEO_REQUIRE_SEKIEN").is_none() {
+        eprintln!("skipped: HIDEO_REQUIRE_SEKIEN is not set");
+        return;
+    }
+    let input = tempfile::tempdir().unwrap();
+    copy_dir(&fixture("diagrams"), input.path());
+    let config_path = input.path().join("hideo.toml");
+    let config = std::fs::read_to_string(&config_path).unwrap();
+    std::fs::write(
+        config_path,
+        config.replace("backend = \"external\"", "backend = \"sekien\""),
+    )
+    .unwrap();
+    append_sequence_diagram(input.path());
+    let out = tempfile::tempdir().unwrap();
+    let rendered = build(input.path(), out.path(), &[]);
+    assert!(rendered.status.success(), "{}", stderr(&rendered));
+    assert!(!stderr(&rendered).contains("foreignObject"));
+    let doc = load(&out.path().join("required.pdf"));
+    let figures = struct_elems(&doc)
+        .iter()
+        .filter(|e| e.role == "Figure")
+        .count();
+    assert!(figures >= 4, "{figures} figures");
+}
+
+#[test]
+fn test_real_native_fallback_uses_sekien() {
+    if std::env::var_os("HIDEO_REQUIRE_SEKIEN").is_none() {
+        eprintln!("skipped: HIDEO_REQUIRE_SEKIEN is not set");
+        return;
+    }
+    let input = tempfile::tempdir().unwrap();
+    copy_dir(&fixture("diagrams"), input.path());
+    let config_path = input.path().join("hideo.toml");
+    let config = std::fs::read_to_string(&config_path).unwrap();
+    std::fs::write(
+        config_path,
+        config.replace("backend = \"external\"", "backend = \"native\""),
+    )
+    .unwrap();
+    append_sequence_diagram(input.path());
+    let out = tempfile::tempdir().unwrap();
+    let rendered = build(input.path(), out.path(), &[]);
+    assert!(rendered.status.success(), "{}", stderr(&rendered));
+    assert!(!stderr(&rendered).contains("foreignObject"));
+    let doc = load(&out.path().join("required.pdf"));
+    let figures = struct_elems(&doc)
+        .iter()
+        .filter(|e| e.role == "Figure")
+        .count();
+    assert!(figures >= 4, "{figures} figures");
+}
+
 #[test]
 fn test_real_mmdc_output_passes_the_post_conditions() {
     if !real_mmdc_available() {
