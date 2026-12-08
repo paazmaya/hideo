@@ -245,9 +245,20 @@ impl Default for AccessibilityConfig {
 impl Config {
     /// Parse a config from TOML text. `base_dir` is the directory relative paths resolve against.
     pub fn from_toml(text: &str, base_dir: &Utf8Path) -> Result<Self, ConfigError> {
+        Self::from_toml_with_diagram_command(text, base_dir, None)
+    }
+
+    pub(crate) fn from_toml_with_diagram_command(
+        text: &str,
+        base_dir: &Utf8Path,
+        diagram_command: Option<&str>,
+    ) -> Result<Self, ConfigError> {
         let mut config: Config =
             toml::from_str(text).map_err(|e| ConfigError(format!("invalid configuration: {e}")))?;
         config.base_dir = base_dir.to_owned();
+        if let Some(command) = diagram_command {
+            config.diagrams.command = command.to_string();
+        }
         config.validate().map_err(|errors| {
             ConfigError(format!("invalid configuration:\n  {}", errors.join("\n  ")))
         })?;
@@ -256,13 +267,21 @@ impl Config {
 
     /// Load the config file at `path`.
     pub fn load(path: &Utf8Path) -> Result<Self, ConfigError> {
+        Self::load_with_diagram_command(path, None)
+    }
+
+    pub(crate) fn load_with_diagram_command(
+        path: &Utf8Path,
+        diagram_command: Option<&str>,
+    ) -> Result<Self, ConfigError> {
         let text = std::fs::read_to_string(path)
             .map_err(|e| ConfigError(format!("cannot read config file {path}: {e}")))?;
         let base = path
             .parent()
             .filter(|p| !p.as_str().is_empty())
             .unwrap_or(Utf8Path::new("."));
-        Self::from_toml(&text, base).map_err(|e| ConfigError(format!("{path}: {}", e.0)))
+        Self::from_toml_with_diagram_command(&text, base, diagram_command)
+            .map_err(|e| ConfigError(format!("{path}: {}", e.0)))
     }
 
     pub fn validate(&self) -> Result<(), Vec<String>> {
@@ -478,6 +497,25 @@ title = "T"
             "{MINIMAL}\n[diagrams]\nbackend = \"native\"\ncommand = \"\"\nnative_only = true\n"
         ))
         .unwrap();
+    }
+
+    #[test]
+    fn cli_diagram_command_is_applied_before_validation() {
+        let text = format!("{MINIMAL}\n[diagrams]\nbackend = \"external\"\ncommand = \"\"\n");
+        let config =
+            Config::from_toml_with_diagram_command(&text, Utf8Path::new("."), Some("mmdc"))
+                .unwrap();
+        assert_eq!(config.diagrams.command, "mmdc");
+    }
+
+    #[test]
+    fn load_reports_invalid_config_after_cli_override() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("hideo.toml");
+        std::fs::write(&path, "not valid TOML").unwrap();
+        let path = Utf8Path::from_path(&path).unwrap();
+        let error = Config::load_with_diagram_command(path, Some("mmdc")).unwrap_err();
+        assert!(error.0.contains("hideo.toml"));
     }
 
     #[test]

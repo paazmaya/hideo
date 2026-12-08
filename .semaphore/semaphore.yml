@@ -51,7 +51,7 @@ blocks:
   # builds; the release profile is built by the release pipeline for tags.
   - name: Linux x86_64 (lint, test, reproducibility)
     run:
-      when: "change_in(['/src/', '/tests/', '/assets/', '/.config/', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.semaphore/'], {default_branch: 'main'})"
+      when: "change_in(['/src/', '/tests/', '/assets/', '/.config/', '/hideo.toml', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.semaphore/'], {default_branch: 'main'})"
     task:
       prologue:
         commands:
@@ -100,7 +100,7 @@ blocks:
   # minute, and Linux x86_64 already covers every branch.
   - name: Test (macOS)
     run:
-      when: "(branch = 'main' OR tag =~ '.*') AND change_in(['/src/', '/tests/', '/assets/', '/.config/', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.semaphore/'], {default_branch: 'main'})"
+      when: "(branch = 'main' OR tag =~ '.*') AND change_in(['/src/', '/tests/', '/assets/', '/.config/', '/hideo.toml', '/Cargo.toml', '/Cargo.lock', '/rust-toolchain.toml', '/.semaphore/'], {default_branch: 'main'})"
     task:
       agent:
         machine:

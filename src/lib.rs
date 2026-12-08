@@ -12,6 +12,7 @@ pub mod discover;
 pub mod error;
 pub mod frontmatter;
 pub mod images;
+pub mod init;
 pub mod linkmap;
 pub mod markdown;
 pub mod page;

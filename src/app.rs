@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::build::{self, BuildOptions, Mode, Options};
 use crate::cli::{
-    BuildArgs, CheckArgs, Cli, Command, DiagramBackend, ListArgs, ReportFormat, Verbosity,
+    BuildArgs, CheckArgs, Cli, Command, DiagramBackend, InitArgs, ListArgs, ReportFormat, Verbosity,
 };
 use crate::compile;
 use crate::config::{Config, DiagramBackendConfig};
@@ -29,6 +29,7 @@ pub fn run(cli: Cli) -> ExitCode {
         Command::Build(args) => build_command(args, verbosity),
         Command::Check(args) => check_command(args, verbosity),
         Command::List(args) => list_command(args, verbosity),
+        Command::Init(args) => init_command(args, verbosity),
     };
     match result {
         Ok(code) => ExitCode::from(code),
@@ -39,9 +40,13 @@ pub fn run(cli: Cli) -> ExitCode {
     }
 }
 
-fn load_config(input: &Utf8PathBuf, explicit: &Option<Utf8PathBuf>) -> Result<Config, ConfigError> {
+fn load_config(
+    input: &Utf8PathBuf,
+    explicit: &Option<Utf8PathBuf>,
+    diagram_command: Option<&str>,
+) -> Result<Config, ConfigError> {
     let path = explicit.clone().unwrap_or_else(|| input.join("hideo.toml"));
-    Config::load(&path)
+    Config::load_with_diagram_command(&path, diagram_command)
 }
 
 fn select_tiers(config: &Config, requested: &[String]) -> Result<Vec<String>, ConfigError> {
@@ -82,6 +87,14 @@ fn backend_from_cli(config: &Config, flag: Option<DiagramBackend>) -> DiagramBac
     }
 }
 
+fn init_command(args: InitArgs, verbosity: Verbosity) -> Result<u8, ConfigError> {
+    crate::init::write(&args.output, args.force)?;
+    if verbosity.includes(Verbosity::Info) {
+        println!("created {}", args.output);
+    }
+    Ok(EXIT_OK)
+}
+
 fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, ConfigError> {
     let verbosity = if args.quiet {
         Verbosity::Error
@@ -90,10 +103,15 @@ fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, Config
     } else {
         cli_verbosity
     };
-    let config = load_config(&args.input, &args.config)?;
+    let config = load_config(&args.input, &args.config, args.diagram_command.as_deref())?;
     let tiers = select_tiers(&config, &args.tiers)?;
     let today = compile::source_date(std::env::var("SOURCE_DATE_EPOCH").ok().as_deref())?;
     let backend = backend_from_cli(&config, args.diagrams);
+    if backend == DiagramBackendConfig::External && config.diagrams.command.trim().is_empty() {
+        return Err(ConfigError(
+            "--diagram-command must not be empty with the external backend".to_string(),
+        ));
+    }
     if backend == DiagramBackendConfig::Native && !cfg!(feature = "native-diagrams") {
         return Err(ConfigError(
             "the native diagram backend needs hideo to be built with `--features native-diagrams`"
@@ -162,7 +180,7 @@ fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, Config
 }
 
 fn check_command(args: CheckArgs, verbosity: Verbosity) -> Result<u8, ConfigError> {
-    let config = load_config(&args.input, &args.config)?;
+    let config = load_config(&args.input, &args.config, None)?;
     let tiers = select_tiers(&config, &args.tiers)?;
     let options = Options {
         source_dir: args.input.clone(),
@@ -221,7 +239,7 @@ struct ListItem<'a> {
 }
 
 fn list_command(args: ListArgs, verbosity: Verbosity) -> Result<u8, ConfigError> {
-    let config = load_config(&args.input, &args.config)?;
+    let config = load_config(&args.input, &args.config, None)?;
     let tiers = select_tiers(&config, &args.tiers)?;
     let (sources, diagnostics) = discover::discover(&config, &tiers, &args.input);
     let report = Report::new(&diagnostics, &[], Stats::default());
@@ -294,6 +312,53 @@ mod tests {
     }
 
     #[test]
+    fn test_init_command_creates_and_replaces_config() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = Utf8PathBuf::from_path_buf(directory.path().join("hideo.toml")).unwrap();
+        let args = InitArgs {
+            output: path.clone(),
+            force: false,
+        };
+        assert_eq!(
+            init_command(args.clone(), Verbosity::Info).unwrap(),
+            EXIT_OK
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), crate::init::DEFAULT_CONFIG);
+
+        std::fs::write(&path, b"custom").unwrap();
+        assert!(init_command(args, Verbosity::Error).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"custom");
+
+        assert_eq!(
+            init_command(
+                InitArgs {
+                    output: path.clone(),
+                    force: true,
+                },
+                Verbosity::Error,
+            )
+            .unwrap(),
+            EXIT_OK
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), crate::init::DEFAULT_CONFIG);
+    }
+
+    #[test]
+    fn test_run_dispatches_init_errors_as_usage_errors() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = Utf8PathBuf::from_path_buf(directory.path().join("hideo.toml")).unwrap();
+        std::fs::write(&path, b"custom").unwrap();
+        let cli = Cli {
+            verbosity: None,
+            command: Command::Init(InitArgs {
+                output: path,
+                force: false,
+            }),
+        };
+        assert_eq!(run(cli), ExitCode::from(EXIT_USAGE));
+    }
+
+    #[test]
     fn test_select_tiers() {
         let cfg = Config::from_toml(
             "tiers=[\"a\", \"b\"]\n[book]\nlang=\"en\"\n[cover]\ntitle=\"T\"\n",
@@ -308,9 +373,9 @@ mod tests {
     #[test]
     fn test_load_config() {
         let input = Utf8PathBuf::from("tests/fixtures/minimal");
-        assert!(load_config(&input, &None).is_ok());
+        assert!(load_config(&input, &None, None).is_ok());
         let bad = Utf8PathBuf::from("does/not/exist");
-        assert!(load_config(&bad, &None).is_err());
+        assert!(load_config(&bad, &None, None).is_err());
     }
 
     #[test]
@@ -327,6 +392,7 @@ mod tests {
             verbose: true,
             jobs: Some(1),
             diagrams: Some(DiagramBackend::Off),
+            diagram_command: None,
         };
         let code = build_command(args, Verbosity::Info).unwrap();
         assert_eq!(code, EXIT_OK);
@@ -356,6 +422,7 @@ mod tests {
                 verbose: false,
                 jobs: None,
                 diagrams: None,
+                diagram_command: None,
             }),
         };
         assert_eq!(run(cli_err), ExitCode::from(EXIT_USAGE));
@@ -393,9 +460,30 @@ mod tests {
             verbose: false,
             jobs: Some(1),
             diagrams: Some(DiagramBackend::Off),
+            diagram_command: None,
         };
         assert_eq!(build_command(args, Verbosity::Info).unwrap(), EXIT_CONTENT);
         assert!(output.path().join("required.pdf").is_file());
+    }
+
+    #[test]
+    fn test_empty_external_command_override_is_rejected() {
+        let output = tempfile::tempdir().unwrap();
+        let args = BuildArgs {
+            input: Utf8PathBuf::from("tests/fixtures/minimal"),
+            output: Utf8PathBuf::from_path_buf(output.path().to_path_buf()).unwrap(),
+            config: None,
+            tiers: vec![],
+            deny_unresolved: false,
+            keep_typst: None,
+            quiet: true,
+            verbose: false,
+            jobs: None,
+            diagrams: Some(DiagramBackend::External),
+            diagram_command: Some("  ".into()),
+        };
+        let error = build_command(args, Verbosity::Info).unwrap_err();
+        assert!(error.0.contains("--diagram-command must not be empty"));
     }
 
     #[test]

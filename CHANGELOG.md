@@ -5,6 +5,10 @@ Notable changes to Hideo (秀雄), following
 
 ## Unreleased
 
+- Added `hideo init` to write the complete annotated `hideo.toml`; the reference file is
+  embedded in the binary at build time and existing files require `--force` to replace.
+- Expanded command help with defaults and allowed values, and added
+  `hideo build --diagram-command COMMAND` to override the external renderer executable.
 - **Breaking:** diagrams now use the embedded `sekien` WebView backend by default. The
   `mermaid-rs-renderer` backend remains available with `backend = "native"`, and mmdc-compatible
   external renderers remain available with `backend = "external"`. Hideo no longer implements

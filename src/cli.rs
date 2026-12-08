@@ -35,6 +35,8 @@ pub enum Command {
     Check(CheckArgs),
     /// List pages in PDF order
     List(ListArgs),
+    /// Write the complete example hideo.toml
+    Init(InitArgs),
 }
 
 #[derive(Debug, Clone, clap::Args)]
@@ -43,7 +45,7 @@ pub struct BuildArgs {
     #[arg(value_name = "TIER")]
     pub tiers: Vec<String>,
 
-    /// Source folder
+    /// Source folder containing hideo.toml and tier folders
     #[arg(short, long, value_name = "DIR", default_value = ".")]
     pub input: Utf8PathBuf,
 
@@ -55,9 +57,13 @@ pub struct BuildArgs {
     #[arg(short, long, value_name = "FILE")]
     pub config: Option<Utf8PathBuf>,
 
-    /// Diagram backend (overrides diagrams.backend from the config)
+    /// Diagram backend; overrides diagrams.backend
     #[arg(long, value_name = "BACKEND", value_enum)]
     pub diagrams: Option<DiagramBackend>,
+
+    /// External diagram renderer executable; overrides diagrams.command
+    #[arg(long, value_name = "COMMAND")]
+    pub diagram_command: Option<String>,
 
     /// Write the generated Typst source per tier to this directory (for debugging)
     #[arg(long, value_name = "DIR")]
@@ -67,7 +73,7 @@ pub struct BuildArgs {
     #[arg(long)]
     pub deny_unresolved: bool,
 
-    /// Worker threads (default: logical cores)
+    /// Worker threads; must be at least 1 (default: logical cores)
     #[arg(long, value_name = "N")]
     pub jobs: Option<usize>,
 
@@ -116,6 +122,17 @@ pub struct ListArgs {
     /// Output format
     #[arg(long, value_name = "FORMAT", value_enum, default_value = "text")]
     pub format: ReportFormat,
+}
+
+#[derive(Debug, Clone, clap::Args)]
+pub struct InitArgs {
+    /// Configuration file to create
+    #[arg(short, long, value_name = "FILE", default_value = "hideo.toml")]
+    pub output: Utf8PathBuf,
+
+    /// Replace an existing configuration file
+    #[arg(long)]
+    pub force: bool,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

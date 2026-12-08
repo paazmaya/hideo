@@ -104,10 +104,13 @@ The configuration is a [TOML](https://toml.io) file. Pages are ordered by file p
 | `hideo build [TIER...]` | Build one PDF per tier into `--output` (default `pdf-output`).                                                                                                                   |
 | `hideo check [TIER...]` | Validate everything that does not need Typst: frontmatter, links, headings, tables, images, diagram sources. `--format json` prints `{"errors":[…],"warnings":[…],"stats":{…}}`. |
 | `hideo list [TIER...]`  | Print the pages in PDF order (`--format json` available).                                                                                                                        |
+| `hideo init`            | Write the complete annotated `hideo.toml` in the current directory; `--force` replaces an existing file.                                                                         |
 
-Useful `build` flags: `--diagrams native|external|off`, `--keep-typst DIR` (write the generated
-Typst for debugging), `--deny-unresolved` (exit 1 if an internal link does not resolve),
-`--jobs N`, `-q` (no warnings), `-v` (debug verbosity).
+Useful `build` flags: `--diagrams sekien|native|external|off`,
+`--diagram-command COMMAND` (override `diagrams.command` for the external backend),
+`--keep-typst DIR` (write the generated Typst for debugging), `--deny-unresolved` (exit 1 if an
+internal link does not resolve), `--jobs N` (`N` must be at least 1), `-q` (no warnings), and
+`-v` (debug verbosity). Run `hideo <command> --help` for defaults and all allowed values.
 
 Build mode is fail-fast: rendering or compilation stops at the first error, and subsequent
 warnings and unresolved-link summaries are omitted. `check` mode still collects all diagnostics.
@@ -128,8 +131,9 @@ epoch, UTC), or 2000-01-01T00:00:00Z when it is unset. An invalid value is an er
 ## Configuration (`hideo.toml`)
 
 The annotated [hideo.toml](hideo.toml) in the root of this repository is the full reference: every
-option, its default, the allowed range and the alternatives. Use it as the starting point for
-your own file. Anything you leave out falls back to the default.
+option, its default, the allowed range and the alternatives. `hideo init` embeds and writes this
+same file, so the installed binary does not need access to the repository. Use it as the starting
+point for your own file. Anything you leave out falls back to the default.
 
 | Table             | What it controls                                        |
 | ----------------- | ------------------------------------------------------- |
@@ -142,6 +146,7 @@ your own file. Anything you leave out falls back to the default.
 | `[images]`        | `dpi`, `jpeg_quality`, cover and contents images        |
 | `[diagrams]`      | Mermaid backend, renderer command, timeout, theme       |
 | `[build]`         | cache folder                                            |
+| `[links]`         | automatic email links                                   |
 | `[diagnostics]`   | `warnings_as_errors`, `suppress_warnings`               |
 | `[accessibility]` | tagged PDF and PDF/UA validation                        |
 
@@ -238,8 +243,9 @@ Linux CI also runs `cargo +nightly-2026-11-21 llvm-cov --lib --locked`,
 publishes a Cobertura report as `unit-coverage.xml`, and prints missing lines.
 Nightly's coverage attribute excludes inline test modules from the denominator;
 the tests still run. The report measures library production lines exercised by
-unit tests, not CLI integration tests or the binary entry point. The 99%
-line-coverage target is informational, not a CI threshold, and coverage does
+unit tests, not CLI integration tests or the binary entry point. The newly added
+configuration initialization module has 100% unit line coverage; the overall report remains
+informational while existing platform- and failure-path code is measured separately. Coverage does
 not replace tests of observable PDF behavior. Locally, install `cargo-llvm-cov`
 and the pinned nightly toolchain with its `llvm-tools-preview` component first.
 New inline `#[cfg(test)]` modules must also have

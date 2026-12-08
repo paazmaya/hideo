@@ -8,6 +8,7 @@ struct Fake {
     _dir: tempfile::TempDir,
     root: PathBuf,
     log: PathBuf,
+    command: String,
 }
 
 /// A copy of the `diagrams` fixture whose config points at a fake renderer. The scripts run with
@@ -59,6 +60,7 @@ fn fake_project(unix: &str, windows: &str) -> Fake {
         _dir: dir,
         root,
         log,
+        command,
     }
 }
 
@@ -77,6 +79,27 @@ fn calls(f: &Fake) -> usize {
                 .count()
         })
         .unwrap_or(0)
+}
+
+#[test]
+fn test_diagram_command_cli_option_overrides_config() {
+    let f = good_renderer();
+    let config_path = f.root.join("hideo.toml");
+    let config = std::fs::read_to_string(&config_path).unwrap();
+    let config = config.replace(
+        &format!("command = '{}'", f.command),
+        "command = 'missing-configured-renderer'",
+    );
+    std::fs::write(config_path, config).unwrap();
+
+    let out = tempfile::tempdir().unwrap();
+    let result = build(
+        &f.root,
+        out.path(),
+        &["--diagram-command", &f.command, "-q"],
+    );
+    assert!(result.status.success(), "{}", stderr(&result));
+    assert_eq!(calls(&f), 2);
 }
 
 fn build(root: &Path, out: &Path, extra: &[&str]) -> std::process::Output {

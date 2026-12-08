@@ -152,7 +152,8 @@ backend = "sekien"
 # backend = "external"
 # backend = "off"
 
-# The renderer program, used only with "external".
+# The renderer program, used only with "external". It can be overridden for one build
+# with `hideo build --diagram-command COMMAND`.
 # On Windows use "mmdc.cmd" if "mmdc" is not found.
 # The selected external renderer must be installed.
 # Default: "mmdc"
@@ -214,8 +215,19 @@ warnings_as_errors = false
 # warnings_as_errors = true
 
 # Warning codes to omit from reports and from warnings-as-errors handling.
-# The codes are the same IDs shown in warning messages, for example W009 for
-# non-descriptive link text. Unset by default: no warnings are suppressed.
+# Allowed values:
+#   W001  unresolved link
+#   W002  dropped inline HTML
+#   W003  missing image or hero image
+#   W004  table wider than the text area
+#   W005  link case differs from the file on disk
+#   W006  empty table header cell
+#   W007  skipped heading level
+#   W008  diagram without alt text
+#   W009  non-descriptive link text
+#   W010  another non-fatal notice (for example a Typst warning or skipped tier)
+#   W011  character unavailable in the embedded fonts
+# Unset by default: no warnings are suppressed.
 # suppress_warnings = ["W009"]
 
 # ---------------------------------------------------------------------------

@@ -32,8 +32,50 @@ fn test_cli_subcommand_help() {
     hideo().args(["build", "--help"]).assert().success().stdout(
         predicate::str::contains("--deny-unresolved")
             .and(predicate::str::contains("--keep-typst"))
-            .and(predicate::str::contains("--jobs")),
+            .and(predicate::str::contains("--jobs"))
+            .and(predicate::str::contains("--diagram-command"))
+            .and(predicate::str::contains(
+                "possible values: sekien, native, external, off",
+            )),
     );
+    hideo().args(["check", "--help"]).assert().success().stdout(
+        predicate::str::contains("possible values: text, json")
+            .and(predicate::str::contains("--input <DIR>"))
+            .and(predicate::str::contains("--config <FILE>")),
+    );
+    hideo().args(["init", "--help"]).assert().success().stdout(
+        predicate::str::contains("[default: hideo.toml]").and(predicate::str::contains("--force")),
+    );
+}
+
+#[test]
+fn test_init_creates_config_and_refuses_to_overwrite() {
+    let directory = tempfile::tempdir().unwrap();
+    hideo()
+        .current_dir(directory.path())
+        .arg("init")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("created hideo.toml"));
+
+    let path = directory.path().join("hideo.toml");
+    assert_eq!(std::fs::read(&path).unwrap(), hideo::init::DEFAULT_CONFIG);
+
+    std::fs::write(&path, b"custom").unwrap();
+    hideo()
+        .current_dir(directory.path())
+        .arg("init")
+        .assert()
+        .code(2)
+        .stderr(predicate::str::contains("use --force to replace it"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"custom");
+
+    hideo()
+        .current_dir(directory.path())
+        .args(["init", "--force"])
+        .assert()
+        .success();
+    assert_eq!(std::fs::read(&path).unwrap(), hideo::init::DEFAULT_CONFIG);
 }
 
 #[test]
