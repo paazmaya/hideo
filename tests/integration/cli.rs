@@ -518,22 +518,6 @@ fn test_pdf_ua_off_prints_warning_and_skips_validation() {
 }
 
 #[test]
-fn test_native_backend_without_feature_exits_2() {
-    if cfg!(feature = "native-diagrams") {
-        return;
-    }
-    let out = tempfile::tempdir().unwrap();
-    hideo()
-        .args(["build", "--diagrams", "native", "--input"])
-        .arg(fixture("minimal"))
-        .arg("--output")
-        .arg(out.path())
-        .assert()
-        .code(2)
-        .stderr(predicate::str::contains("native-diagrams"));
-}
-
-#[test]
 fn test_keep_typst_writes_generated_sources() {
     let out = tempfile::tempdir().unwrap();
     let keep = tempfile::tempdir().unwrap();

@@ -1,4 +1,4 @@
-//! Native (in-process) diagram backend, behind the `native-diagrams` feature (plan 7.7, M7).
+//! Native (in-process) diagram backend (plan 7.7, M7).
 //!
 //! Uses `mermaid-rs-renderer` (pure Rust, no Node or Chromium). The same Mermaid-style JSON
 //! theme as the external backend is loaded through the crate's own config loader, which only

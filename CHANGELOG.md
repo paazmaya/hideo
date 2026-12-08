@@ -5,6 +5,8 @@ Notable changes to Hideo (秀雄), following
 
 ## Unreleased
 
+- Removed the `native-diagrams` Cargo feature flag; the native `mermaid-rs-renderer` backend is
+  now always compiled in.
 - Added `hideo init` to write the complete annotated `hideo.toml`; the reference file is
   embedded in the binary at build time and existing files require `--force` to replace.
 - Expanded command help with defaults and allowed values, and added

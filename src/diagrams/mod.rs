@@ -4,7 +4,6 @@
 //! available. Whatever the backend, [`check_svg`] enforces the post-conditions.
 
 pub mod external;
-#[cfg(feature = "native-diagrams")]
 pub mod native;
 pub mod sekien;
 

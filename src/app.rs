@@ -112,12 +112,6 @@ fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, Config
             "--diagram-command must not be empty with the external backend".to_string(),
         ));
     }
-    if backend == DiagramBackendConfig::Native && !cfg!(feature = "native-diagrams") {
-        return Err(ConfigError(
-            "the native diagram backend needs hideo to be built with `--features native-diagrams`"
-                .to_string(),
-        ));
-    }
     if !config.accessibility.pdf_ua && verbosity.includes(Verbosity::Warning) {
         eprintln!(
             "warning: accessibility.pdf_ua is off; the PDF is not validated against PDF/UA-1"

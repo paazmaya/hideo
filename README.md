@@ -233,8 +233,6 @@ cargo test                       # unit, property and end-to-end tests
 cargo nextest run                # faster parallel test execution with isolated processes
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all --check
-cargo test --features native-diagrams
-cargo test --locked --no-default-features
 cargo +1.92.0 check --lib --locked
 cargo deny check                 # licenses and security advisories, see below
 ```

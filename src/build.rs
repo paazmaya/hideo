@@ -607,7 +607,6 @@ fn diagram_renderer(
             &config.diagrams.args,
             config.diagrams.timeout_s,
         ))),
-        #[cfg(feature = "native-diagrams")]
         DiagramBackendConfig::Native => {
             let native: Box<dyn DiagramRenderer> =
                 Box::new(crate::diagrams::native::NativeRenderer::new());
@@ -623,11 +622,6 @@ fn diagram_renderer(
                     .collect(),
             }))
         }
-        #[cfg(not(feature = "native-diagrams"))]
-        DiagramBackendConfig::Native => Err(
-            "the native diagram backend needs hideo to be built with `--features native-diagrams`"
-                .to_string(),
-        ),
         DiagramBackendConfig::Off => Err("diagrams are off".to_string()),
     }
 }
@@ -999,7 +993,6 @@ mod tests {
         assert_eq!(fs::read(blocked).unwrap(), b"preserve");
     }
 
-    #[cfg(feature = "native-diagrams")]
     #[test]
     fn native_diagrams_are_rendered_into_the_pdf() {
         let root = Utf8PathBuf::from("tests/fixtures/diagrams");
@@ -1275,12 +1268,11 @@ mod tests {
     }
 
     #[test]
-    fn test_diagram_renderer_native_unsupported() {
-        let cfg = minimal_config();
-        #[cfg(not(feature = "native-diagrams"))]
-        assert!(diagram_renderer(&cfg, DiagramBackendConfig::Native).is_err());
-        #[cfg(feature = "native-diagrams")]
-        assert!(diagram_renderer(&cfg, DiagramBackendConfig::Native).is_ok());
+    fn test_diagram_renderer_native_only() {
+        let mut cfg = minimal_config();
+        cfg.diagrams.native_only = true;
+        let renderer = diagram_renderer(&cfg, DiagramBackendConfig::Native).unwrap();
+        assert_eq!(renderer.name(), "native (mermaid-rs-renderer)");
     }
 
     #[test]
@@ -1291,7 +1283,6 @@ mod tests {
         assert!(renderer.cache_id().contains("mermaid"));
     }
 
-    #[cfg(feature = "native-diagrams")]
     #[test]
     fn test_native_renderer_falls_back_to_sekien() {
         let cfg = minimal_config();
@@ -1455,7 +1446,7 @@ mod tests {
     }
 
     #[test]
-    fn test_diagram_native_error_in_build() {
+    fn test_diagram_native_succeeds_in_build() {
         let dir = tempfile::tempdir().unwrap();
         let req_dir = dir.path().join("required");
         std::fs::create_dir_all(&req_dir).unwrap();
@@ -1485,15 +1476,6 @@ mod tests {
             verbose: false,
         };
         let outcome = run(&cfg, &opt);
-        #[cfg(not(feature = "native-diagrams"))]
-        assert!(
-            outcome
-                .diagnostics
-                .errors
-                .iter()
-                .any(|e| e.code == ErrorCode::E007)
-        );
-        #[cfg(feature = "native-diagrams")]
         assert!(
             !outcome
                 .diagnostics
