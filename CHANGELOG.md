@@ -3,7 +3,7 @@
 Notable changes to Hideo (秀雄), following
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
-## Unreleased
+## `v0.3.0` (2026-12-12)
 
 - Removed the `native-diagrams` Cargo feature flag; the in-process `merman` and
   `mermaid-rs-renderer` diagram backends are now always compiled in.
