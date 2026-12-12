@@ -619,26 +619,17 @@ fn diagram_renderer(
 ) -> Result<Box<dyn DiagramRenderer>, String> {
     match backend {
         DiagramBackendConfig::Sekien => Ok(Box::new(SekienRenderer::new())),
+        DiagramBackendConfig::Merman => {
+            Ok(Box::new(crate::diagrams::merman::MermanRenderer::new()))
+        }
+        DiagramBackendConfig::MermaidRs => Ok(Box::new(
+            crate::diagrams::mermaid_rs::MermaidRsRenderer::new(),
+        )),
         DiagramBackendConfig::External => Ok(Box::new(ExternalRenderer::new(
             &config.diagrams.command,
             &config.diagrams.args,
             config.diagrams.timeout_s,
         ))),
-        DiagramBackendConfig::Native => {
-            let native: Box<dyn DiagramRenderer> =
-                Box::new(crate::diagrams::native::NativeRenderer::new());
-            if config.diagrams.native_only {
-                return Ok(native);
-            }
-            Ok(Box::new(diagrams::RoutingRenderer {
-                primary: native,
-                fallback: Box::new(SekienRenderer::new()),
-                kinds: diagrams::NATIVE_KINDS
-                    .iter()
-                    .map(|k| k.to_string())
-                    .collect(),
-            }))
-        }
         DiagramBackendConfig::Off => Err("diagrams are off".to_string()),
     }
 }
@@ -1024,7 +1015,7 @@ mod tests {
     }
 
     #[test]
-    fn native_diagrams_are_rendered_into_the_pdf() {
+    fn mermaid_rs_diagrams_are_rendered_into_the_pdf() {
         let root = Utf8PathBuf::from("tests/fixtures/diagrams");
         let cfg = Config::load(&root.join("hideo.toml")).unwrap();
         let output = tempfile::tempdir().unwrap();
@@ -1034,7 +1025,7 @@ mod tests {
             mode: Mode::Build(BuildOptions {
                 output: Utf8PathBuf::from_path_buf(output.path().to_path_buf()).unwrap(),
                 keep_typst: None,
-                diagrams: DiagramBackendConfig::Native,
+                diagrams: DiagramBackendConfig::MermaidRs,
                 today: Datetime::from_ymd(2000, 1, 1).unwrap(),
             }),
             verbose: false,
@@ -1298,11 +1289,18 @@ mod tests {
     }
 
     #[test]
-    fn test_diagram_renderer_native_only() {
-        let mut cfg = minimal_config();
-        cfg.diagrams.native_only = true;
-        let renderer = diagram_renderer(&cfg, DiagramBackendConfig::Native).unwrap();
-        assert_eq!(renderer.name(), "native (mermaid-rs-renderer)");
+    fn test_diagram_renderer_mermaid_rs() {
+        let cfg = minimal_config();
+        let renderer = diagram_renderer(&cfg, DiagramBackendConfig::MermaidRs).unwrap();
+        assert_eq!(renderer.name(), "mermaid-rs (mermaid-rs-renderer)");
+    }
+
+    #[test]
+    fn test_diagram_renderer_merman() {
+        let cfg = minimal_config();
+        let renderer = diagram_renderer(&cfg, DiagramBackendConfig::Merman).unwrap();
+        assert_eq!(renderer.name(), "merman");
+        assert!(renderer.cache_id().starts_with("merman|"));
     }
 
     #[test]
@@ -1311,14 +1309,6 @@ mod tests {
         let renderer = diagram_renderer(&cfg, DiagramBackendConfig::Sekien).unwrap();
         assert_eq!(renderer.name(), "sekien");
         assert!(renderer.cache_id().contains("mermaid"));
-    }
-
-    #[test]
-    fn test_native_renderer_falls_back_to_sekien() {
-        let cfg = minimal_config();
-        let renderer = diagram_renderer(&cfg, DiagramBackendConfig::Native).unwrap();
-        assert!(renderer.name().contains("mermaid-rs-renderer"));
-        assert!(renderer.name().contains("sekien"));
     }
 
     #[test]
@@ -1476,7 +1466,7 @@ mod tests {
     }
 
     #[test]
-    fn test_diagram_native_succeeds_in_build() {
+    fn test_diagram_mermaid_rs_succeeds_in_build() {
         let dir = tempfile::tempdir().unwrap();
         let req_dir = dir.path().join("required");
         std::fs::create_dir_all(&req_dir).unwrap();
@@ -1500,7 +1490,47 @@ mod tests {
             mode: Mode::Build(BuildOptions {
                 output: Utf8PathBuf::from_path_buf(out_dir).unwrap(),
                 keep_typst: None,
-                diagrams: DiagramBackendConfig::Native,
+                diagrams: DiagramBackendConfig::MermaidRs,
+                today: Datetime::from_ymd(2025, 1, 1).unwrap(),
+            }),
+            verbose: false,
+        };
+        let outcome = run(&cfg, &opt);
+        assert!(
+            !outcome
+                .diagnostics
+                .errors
+                .iter()
+                .any(|e| e.code == ErrorCode::E007)
+        );
+    }
+
+    #[test]
+    fn test_diagram_merman_succeeds_in_build() {
+        let dir = tempfile::tempdir().unwrap();
+        let req_dir = dir.path().join("required");
+        std::fs::create_dir_all(&req_dir).unwrap();
+        std::fs::write(
+            req_dir.join("01_diagram.md"),
+            "---\ntitle: Dia\nhero: h.png\n---\n```mermaid\nsequenceDiagram\nA->>B: Hello\n```\n",
+        )
+        .unwrap();
+
+        let cfg = Config::from_toml(
+            "tiers=[\"required\"]\n[book]\nlang=\"en\"\n[cover]\ntitle=\"T\"\n",
+            Utf8Path::new(dir.path().to_str().unwrap()),
+        )
+        .unwrap();
+
+        let root = Utf8PathBuf::from_path_buf(dir.path().to_path_buf()).unwrap();
+        let out_dir = dir.path().join("out");
+        let opt = Options {
+            source_dir: root,
+            tiers: vec!["required".into()],
+            mode: Mode::Build(BuildOptions {
+                output: Utf8PathBuf::from_path_buf(out_dir).unwrap(),
+                keep_typst: None,
+                diagrams: DiagramBackendConfig::Merman,
                 today: Datetime::from_ymd(2025, 1, 1).unwrap(),
             }),
             verbose: false,

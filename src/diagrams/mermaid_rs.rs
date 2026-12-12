@@ -1,4 +1,4 @@
-//! Native (in-process) diagram backend (plan 7.7, M7).
+//! In-process `mermaid-rs-renderer` diagram backend (plan 7.7, M7).
 //!
 //! Uses `mermaid-rs-renderer` (pure Rust, no Node or Chromium). The same Mermaid-style JSON
 //! theme as the external backend is loaded through the crate's own config loader, which only
@@ -10,16 +10,17 @@ use mermaid_rs_renderer::{RenderOptions, render_strict};
 
 use super::{DiagramError, DiagramRenderer, Theme};
 
+/// In-process renderer backed by `mermaid-rs-renderer`; see the module docs.
 #[derive(Default)]
-pub struct NativeRenderer;
+pub struct MermaidRsRenderer;
 
-impl NativeRenderer {
+impl MermaidRsRenderer {
     pub fn new() -> Self {
         Self
     }
 }
 
-impl DiagramRenderer for NativeRenderer {
+impl DiagramRenderer for MermaidRsRenderer {
     fn render(&self, source: &str, theme: &Theme) -> Result<String, DiagramError> {
         let dir = tempfile::tempdir()?;
         let theme_path = dir.path().join("theme.json");
@@ -35,7 +36,7 @@ impl DiagramRenderer for NativeRenderer {
     }
 
     fn name(&self) -> String {
-        "native (mermaid-rs-renderer)".to_string()
+        "mermaid-rs (mermaid-rs-renderer)".to_string()
     }
 
     fn cache_id(&self) -> String {
@@ -43,8 +44,8 @@ impl DiagramRenderer for NativeRenderer {
     }
 }
 
-/// `mmdc` themes write sizes as CSS strings (`"22.4px"`); the native config loader wants
-/// numbers. Convert every `"<number>px"` string value in `themeVariables`.
+/// `mmdc` themes write sizes as CSS strings (`"22.4px"`); the `mermaid-rs-renderer` config
+/// loader wants numbers. Convert every `"<number>px"` string value in `themeVariables`.
 pub fn normalise_theme(json: &str) -> String {
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(json) else {
         return json.to_string();
@@ -68,7 +69,7 @@ pub fn normalise_theme(json: &str) -> String {
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::diagrams::check_svg;
 
@@ -125,8 +126,52 @@ mod tests {
     }
 
     #[test]
-    fn native_backend_meets_the_post_conditions_for_the_flowchart_sample() {
-        let svg = NativeRenderer::new()
+    fn normalise_theme_leaves_non_object_theme_variables_alone() {
+        let out: serde_json::Value = serde_json::from_str(&normalise_theme(
+            r#"{"themeVariables":42,"note":"10px"}"#,
+        ))
+        .unwrap();
+        assert_eq!(out["themeVariables"], 42);
+        assert_eq!(out["note"], "10px");
+    }
+
+    #[test]
+    fn normalise_theme_handles_px_edge_cases() {
+        let out: serde_json::Value = serde_json::from_str(&normalise_theme(
+            r#"{"themeVariables":{"a":" 12 px ","b":"10PX","c":"-4px","d":"abc"}}"#,
+        ))
+        .unwrap();
+        assert_eq!(out["themeVariables"]["a"], 12.0);
+        assert_eq!(out["themeVariables"]["b"], "10PX");
+        assert_eq!(out["themeVariables"]["c"], -4.0);
+        assert_eq!(out["themeVariables"]["d"], "abc");
+    }
+
+    #[test]
+    fn invalid_diagram_source_is_a_render_error() {
+        let err = MermaidRsRenderer::new()
+            .render("this is not mermaid", &Theme::embedded())
+            .unwrap_err();
+        assert!(matches!(err, DiagramError::RenderFailed(_)), "{err}");
+    }
+
+    #[test]
+    fn invalid_theme_json_is_a_render_error() {
+        let theme = Theme {
+            json: "not json".to_string(),
+        };
+        let err = MermaidRsRenderer::new()
+            .render("graph TD\n  A-->B", &theme)
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("cannot load the diagram theme"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn mermaid_rs_backend_meets_the_post_conditions_for_the_flowchart_sample() {
+        let svg = MermaidRsRenderer::new()
             .render(SAMPLES[0].1, &Theme::embedded())
             .unwrap();
         let fonts = check_svg(&svg).expect("an SVG without foreignObject");
@@ -136,9 +181,9 @@ mod tests {
 
     #[test]
     fn m7_gate_report() {
-        // Not an assertion about quality: it records, per diagram type, whether the native
+        // Not an assertion about quality: it records, per diagram type, whether the mermaid-rs
         // backend renders and satisfies the post-conditions.
-        let renderer = NativeRenderer::new();
+        let renderer = MermaidRsRenderer::new();
         let theme = Theme::embedded();
         for (name, source) in SAMPLES {
             let outcome = renderer

@@ -139,16 +139,17 @@ cover_pattern = "images/cover_front_{tier}.png"
 # ---------------------------------------------------------------------------
 [diagrams]
 # How diagrams are rendered:
-#   "sekien"   - render every diagram type with sekien's bundled Mermaid.js and the OS WebView.
-#   "native"   - render flowcharts and state diagrams in-process; other types (sequence,
-#                class, ER, pie, gantt, ...) go to sekien, unless native_only is set.
-#   "external" - run `command` for every diagram (`mmdc`, `mmdr`, or a compatible tool).
-#   "off"      - do not render diagrams; a page containing one fails the build.
+#   "sekien"     - render every diagram type with sekien's bundled Mermaid.js and the OS WebView.
+#   "merman"     - render diagrams in-process with merman (pure Rust, headless).
+#   "mermaid-rs" - render diagrams in-process with mermaid-rs-renderer (pure Rust, headless).
+#   "external"   - run `command` for every diagram (`mmdc`, `mmdr`, or a compatible tool).
+#   "off"        - do not render diagrams; a page containing one fails the build.
 # Can be overridden on the command line with `hideo build --diagrams <backend>`.
-# Linux needs WebKitGTK development libraries to build and Xvfb at runtime.
+# Linux needs WebKitGTK development libraries to build and Xvfb at runtime for `sekien`.
 # Default: "sekien"
 backend = "sekien"
-# backend = "native"
+# backend = "merman"
+# backend = "mermaid-rs"
 # backend = "external"
 # backend = "off"
 
@@ -176,12 +177,6 @@ timeout_s = 30
 # fontFamily, hideo adds "Readex Pro" at the root and under themeVariables.
 # Unset by default: the theme embedded in hideo is used, so no extra file is needed.
 # theme = "assets/mermaid-theme.json"
-
-# Only with backend = "native": render every diagram type natively instead of
-# handing the unsupported ones to sekien. Types the native renderer cannot draw
-# then fail the build.
-# Default: false
-native_only = false
 
 # ---------------------------------------------------------------------------
 # [build] - build behaviour

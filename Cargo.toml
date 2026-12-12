@@ -2,7 +2,7 @@
 name = "hideo"
 version = "0.2.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95"
 description = "A standalone Rust CLI for building highly accessible PDF books from Markdown"
 license = "MIT"
 repository = "https://github.com/paazmaya/hideo"
@@ -11,7 +11,7 @@ authors = ["Juga Paazmaya <paazmaya@yahoo.com>"]
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.2.3"
 serde_json = "1.0.157"
 markdown-frontmatter = { version = "0.5.1", default-features = false, features = ["yaml"] }
@@ -25,7 +25,7 @@ url = { version = "=2.5.9", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 camino = "1.2.6"
 percent-encoding = "2.3.2"
-walkdir = "2.5.1"
+walkdir = "3.1.1"
 alphanumeric-sort = "1.5.8"
 rayon = "1.12.0"
 blake3 = "1.8.9"
@@ -35,6 +35,7 @@ wait-timeout = "0.2.1"
 mermaid-rs-renderer = { version = "0.3.1", default-features = false }
 lopdf = { version = "0.48.0", default-features = false, features = ["rayon"] }
 sekien = "=0.5.2"
+merman = "0.12.3"
 
 [dev-dependencies]
 assert_cmd = "2.2.2"

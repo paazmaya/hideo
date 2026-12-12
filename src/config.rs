@@ -137,12 +137,15 @@ impl Default for ContentsConfig {
     }
 }
 
+/// Diagram rendering backend selected by `[diagrams] backend` or `--diagrams`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum DiagramBackendConfig {
     #[default]
     Sekien,
-    Native,
+    Merman,
+    #[serde(rename = "mermaid-rs")]
+    MermaidRs,
     External,
     Off,
 }
@@ -150,15 +153,13 @@ pub enum DiagramBackendConfig {
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct DiagramsConfig {
+    /// `sekien` (default), `merman`, `mermaid-rs`, `external` or `off`.
     pub backend: DiagramBackendConfig,
     pub command: String,
     pub args: Vec<String>,
     pub timeout_s: u64,
     /// Path to a Mermaid config JSON. When absent the embedded default theme is used.
     pub theme: Option<String>,
-    /// With `backend = "native"`: render *every* diagram type natively. By default only the
-    /// types that passed the M7 gate are rendered natively and the rest go to sekien.
-    pub native_only: bool,
 }
 
 impl Default for DiagramsConfig {
@@ -174,7 +175,6 @@ impl Default for DiagramsConfig {
             .collect(),
             timeout_s: 30,
             theme: None,
-            native_only: false,
         }
     }
 }
@@ -482,21 +482,41 @@ title = "T"
 
     #[test]
     fn only_external_backend_requires_a_command() {
-        let err = load(&format!(
-            "{MINIMAL}\n[diagrams]\nbackend = \"native\"\ncommand = \"\"\n"
-        ));
-        assert!(err.is_ok());
+        load(&format!(
+            "{MINIMAL}\n[diagrams]\nbackend = \"merman\"\ncommand = \"\"\n"
+        ))
+        .unwrap();
+
+        load(&format!(
+            "{MINIMAL}\n[diagrams]\nbackend = \"mermaid-rs\"\ncommand = \"\"\n"
+        ))
+        .unwrap();
 
         let err = load(&format!(
             "{MINIMAL}\n[diagrams]\nbackend = \"external\"\ncommand = \"\"\n"
         ))
         .unwrap_err();
         assert!(err.0.contains("backend = \"external\""), "{}", err.0);
+    }
 
-        load(&format!(
-            "{MINIMAL}\n[diagrams]\nbackend = \"native\"\ncommand = \"\"\nnative_only = true\n"
-        ))
-        .unwrap();
+    #[test]
+    fn diagram_backend_names_parse_and_native_is_rejected() {
+        for (name, expected) in [
+            ("sekien", DiagramBackendConfig::Sekien),
+            ("merman", DiagramBackendConfig::Merman),
+            ("mermaid-rs", DiagramBackendConfig::MermaidRs),
+            ("external", DiagramBackendConfig::External),
+            ("off", DiagramBackendConfig::Off),
+        ] {
+            let c = load(&format!(
+                "{MINIMAL}\n[diagrams]\nbackend = \"{name}\"\ncommand = \"mmdc\"\n"
+            ))
+            .unwrap();
+            assert_eq!(c.diagrams.backend, expected, "{name}");
+        }
+
+        let err = load(&format!("{MINIMAL}\n[diagrams]\nbackend = \"native\"\n")).unwrap_err();
+        assert!(err.0.contains("native"), "{}", err.0);
     }
 
     #[test]

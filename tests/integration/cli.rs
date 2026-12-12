@@ -35,7 +35,7 @@ fn test_cli_subcommand_help() {
             .and(predicate::str::contains("--jobs"))
             .and(predicate::str::contains("--diagram-command"))
             .and(predicate::str::contains(
-                "possible values: sekien, native, external, off",
+                "possible values: sekien, merman, mermaid-rs, external, off",
             )),
     );
     hideo().args(["check", "--help"]).assert().success().stdout(

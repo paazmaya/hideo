@@ -5,16 +5,18 @@ Notable changes to Hideo (秀雄), following
 
 ## Unreleased
 
-- Removed the `native-diagrams` Cargo feature flag; the native `mermaid-rs-renderer` backend is
-  now always compiled in.
+- Removed the `native-diagrams` Cargo feature flag; the in-process `merman` and
+  `mermaid-rs-renderer` diagram backends are now always compiled in.
 - Added `hideo init` to write the complete annotated `hideo.toml`; the reference file is
   embedded in the binary at build time and existing files require `--force` to replace.
 - Expanded command help with defaults and allowed values, and added
   `hideo build --diagram-command COMMAND` to override the external renderer executable.
-- **Breaking:** diagrams now use the embedded `sekien` WebView backend by default. The
-  `mermaid-rs-renderer` backend remains available with `backend = "native"`, and mmdc-compatible
-  external renderers remain available with `backend = "external"`. Hideo no longer implements
-  the `gazu` Pandoc-filter protocol.
+- The minimum supported Rust version is now 1.95.
+- **Breaking:** diagrams now use the embedded `sekien` WebView backend by default. The former
+  `native` backend is replaced by two always-compiled pure-Rust backends: `merman`
+  (`backend = "merman"`) and `mermaid-rs-renderer` (`backend = "mermaid-rs"`); the
+  `native_only` option is removed. mmdc-compatible external renderers remain available with
+  `backend = "external"`. Hideo no longer implements the `gazu` Pandoc-filter protocol.
 
 ## `v0.2.0` (2026-12-07)
 

@@ -3,6 +3,7 @@
 use super::{DiagramError, DiagramRenderer, Theme};
 use sekien::RenderOutcome;
 
+/// Renderer backed by sekien's bundled Mermaid.js and the OS WebView.
 #[derive(Default)]
 pub struct SekienRenderer;
 

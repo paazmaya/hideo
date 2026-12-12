@@ -85,8 +85,8 @@ blocks:
             - for f in out1/*.pdf; do cmp "$f" "out2/$(basename "$f")"; done
             - artifact push workflow out1 --destination fixture-pdfs
             - unset SOURCE_DATE_EPOCH
-            - rustup toolchain install 1.92.0 --profile minimal
-            - CARGO_TARGET_DIR="$PWD/target-msrv" cargo +1.92.0 check --lib --locked
+            - rustup toolchain install 1.95.0 --profile minimal
+            - CARGO_TARGET_DIR="$PWD/target-msrv" cargo +1.95.0 check --lib --locked
             - rustup toolchain install nightly-2026-11-21 --profile minimal --component llvm-tools-preview
             - export CARGO_TARGET_DIR="$PWD/target-unit-coverage"
             - cargo +nightly-2026-11-21 llvm-cov --lib --locked --cobertura --output-path unit-coverage.xml

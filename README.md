@@ -10,7 +10,9 @@
 (a tier is a folder such as `required`, `additional`, `bonus`). It is a single binary: the
 [Typst](https://typst.app) compiler and PDF exporter are embedded. [Mermaid](https://mermaid.js.org)
 diagrams are rendered by default with the embedded [`sekien`](https://crates.io/crates/sekien)
-WebView backend. The mermaid-rs and mmdc-compatible backends remain available.
+WebView backend. Pure-Rust in-process [`merman`](https://crates.io/crates/merman) and
+[`mermaid-rs-renderer`](https://crates.io/crates/mermaid-rs-renderer) (`mermaid-rs`), as well as
+`mmdc`-compatible external renderers, are also supported out of the box.
 
 What you get: a full-bleed cover, a contents page with page numbers, one hero image per
 page, working internal links, styled tables whose header row repeats across pages,
@@ -22,13 +24,13 @@ The resulting PDF can then be tested for example with [PAC](https://pac.pdf-acce
 
 ## Install
 
-Building needs [Rust](https://www.rust-lang.org) 1.92 or newer, installed with
+Building needs [Rust](https://www.rust-lang.org) 1.95 or newer, installed with
 [rustup](https://rustup.rs).
 On Linux, install WebKitGTK and Xvfb before building/running (`libwebkit2gtk-4.1-dev`,
 `libgtk-3-dev`, and `xvfb` on Ubuntu). Windows uses WebView2 and macOS uses WebKit.
 
 ```sh
-cargo install --path .  # Rust 1.92 or newer; sekien and native diagram support are included
+cargo install --path .  # Rust 1.95 or newer; sekien, merman, and mermaid-rs diagram support are included
 ```
 
 ## Quick start
@@ -105,7 +107,7 @@ The configuration is a [TOML](https://toml.io) file. Pages are ordered by file p
 | `hideo list [TIER...]`  | Print the pages in PDF order (`--format json` available).                                                                                                                        |
 | `hideo init`            | Write the complete annotated `hideo.toml` in the current directory; `--force` replaces an existing file.                                                                         |
 
-Useful `build` flags: `--diagrams sekien|native|external|off`,
+Useful `build` flags: `--diagrams sekien|merman|mermaid-rs|external|off`,
 `--diagram-command COMMAND` (override `diagrams.command` for the external backend),
 `--keep-typst DIR` (write the generated Typst for debugging), `--deny-unresolved` (exit 1 if an
 internal link does not resolve), and `--jobs N` (`N` must be at least 1). Run
@@ -181,9 +183,10 @@ rendered by default with [`sekien`](https://crates.io/crates/sekien), which bund
 uses the operating system WebView. No Node.js, Chromium, or separate renderer installation is
 needed. Linux builds need the WebKitGTK development libraries, and Linux execution needs Xvfb.
 
-Set `backend = "native"` to use the pure-Rust `mermaid-rs-renderer` for flowcharts and state
-diagrams; sekien renders the other diagram types. Set `backend = "external"` to use an
-mmdc-compatible command for every diagram. [`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer)
+Set `backend = "merman"` to render diagrams headlessly in pure Rust with
+[`merman`](https://crates.io/crates/merman), or `backend = "mermaid-rs"` to use
+[`mermaid-rs-renderer`](https://crates.io/crates/mermaid-rs-renderer). Set `backend = "external"`
+to use an mmdc-compatible command for every diagram. [`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer)
 and [`mmdc`](https://github.com/mermaid-js/mermaid-cli) work with this mode; mmdc also needs
 [Node.js](https://nodejs.org) and a Chromium browser. On Windows use `command = "mmdc.cmd"` if
 `mmdc` is not found. Configure external command arguments with `args`.
@@ -192,8 +195,7 @@ Results are cached, so only changed diagrams are rendered again.
 Custom Mermaid themes inherit `Readex Pro` as `fontFamily` at the root and under
 `themeVariables` when those fields are omitted.
 
-Set `native_only = true` with `backend = "native"` to fail instead of using sekien for diagram
-types unsupported by mermaid-rs-renderer. `timeout_s` applies only to external processes.
+`timeout_s` applies only to external processes.
 
 ## Accessibility
 
@@ -232,7 +234,7 @@ cargo test                       # unit, property and end-to-end tests
 cargo nextest run                # faster parallel test execution with isolated processes
 cargo clippy --all-targets -- -D warnings
 cargo fmt --all --check
-cargo +1.92.0 check --lib --locked
+cargo +1.95.0 check --lib --locked
 cargo deny check                 # licenses and security advisories, see below
 ```
 

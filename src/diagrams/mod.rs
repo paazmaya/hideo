@@ -1,10 +1,11 @@
 //! Diagram rendering (plan 7.7, F15).
 //!
-//! Sekien is the default in-process backend. mermaid-rs and command-based backends remain
-//! available. Whatever the backend, [`check_svg`] enforces the post-conditions.
+//! Sekien is the default in-process backend. merman, mermaid-rs, and external command-based
+//! backends remain available. Whatever the backend, [`check_svg`] enforces the post-conditions.
 
 pub mod external;
-pub mod native;
+pub mod mermaid_rs;
+pub mod merman;
 pub mod sekien;
 
 use std::collections::BTreeMap;
@@ -25,18 +26,21 @@ pub const EMBEDDED_FAMILIES: [&str; 5] = [
     "dejavu sans mono",
 ];
 
+/// Mermaid theme as JSON, shared by every backend.
 #[derive(Debug, Clone)]
 pub struct Theme {
     pub json: String,
 }
 
 impl Theme {
+    /// The theme embedded in the binary; used when `[diagrams] theme` is unset.
     pub fn embedded() -> Self {
         Self {
             json: DEFAULT_DIAGRAM_THEME.to_string(),
         }
     }
 
+    /// Load a theme file, filling in the default font family when absent.
     pub fn from_file(path: &Path) -> Result<Self, String> {
         let json = std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read diagram theme {}: {e}", path.display()))?;
@@ -72,6 +76,7 @@ impl Theme {
     }
 }
 
+/// Why a diagram could not be rendered or accepted.
 #[derive(Debug, thiserror::Error)]
 pub enum DiagramError {
     #[error("{0}")]
@@ -225,115 +230,6 @@ pub fn font_problems(svg: &str) -> Vec<String> {
     problems
 }
 
-/// The first word of a Mermaid source: the diagram type keyword (`graph`, `sequenceDiagram`,
-/// ...). Leading blank lines, `%%` comments and init directives, and a `---` frontmatter block
-/// are skipped.
-pub fn diagram_kind(source: &str) -> &str {
-    let mut in_frontmatter = false;
-    for line in source.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with("%%") {
-            continue;
-        }
-        if line == "---" {
-            if !in_frontmatter {
-                in_frontmatter = true;
-                continue;
-            }
-            in_frontmatter = false;
-            continue;
-        }
-        if in_frontmatter {
-            continue;
-        }
-        return line
-            .split(|c: char| c.is_whitespace() || c == ';')
-            .next()
-            .unwrap_or("");
-    }
-    ""
-}
-
-/// Diagram types the native backend renders well enough for the book:
-/// the other types go to the fallback renderer. Sequence diagrams (grey, off-theme participant
-/// boxes) and class diagrams (members run together on one line) lost the side-by-side comparison
-/// with `mmdc` 12.2 and stay with the sekien renderer.
-pub const NATIVE_KINDS: &[&str] = &["graph", "flowchart", "stateDiagram", "stateDiagram-v2"];
-
-/// Routes each diagram to `primary` when its type is in `kinds`, and to `fallback` otherwise.
-pub struct RoutingRenderer {
-    pub primary: Box<dyn DiagramRenderer>,
-    pub fallback: Box<dyn DiagramRenderer>,
-    pub kinds: Vec<String>,
-}
-
-impl RoutingRenderer {
-    fn chooses_primary(&self, source: &str) -> bool {
-        let kind = diagram_kind(source);
-        self.kinds.iter().any(|k| k == kind)
-    }
-}
-
-impl DiagramRenderer for RoutingRenderer {
-    fn render(&self, source: &str, theme: &Theme) -> Result<String, DiagramError> {
-        if self.chooses_primary(source) {
-            self.primary.render(source, theme)
-        } else {
-            self.fallback.render(source, theme)
-        }
-    }
-
-    fn name(&self) -> String {
-        format!(
-            "{} with fallback to {}",
-            self.primary.name(),
-            self.fallback.name()
-        )
-    }
-
-    fn cache_id(&self) -> String {
-        format!(
-            "routing[{}]({}|{})",
-            self.kinds.join(","),
-            self.primary.cache_id(),
-            self.fallback.cache_id()
-        )
-    }
-
-    fn render_many(
-        &self,
-        sources: &[String],
-        theme: &Theme,
-    ) -> Result<Vec<Result<String, DiagramError>>, DiagramError> {
-        let mut primary = Vec::new();
-        let mut primary_indices = Vec::new();
-        let mut fallback = Vec::new();
-        let mut fallback_indices = Vec::new();
-        for (index, source) in sources.iter().enumerate() {
-            if self.chooses_primary(source) {
-                primary_indices.push(index);
-                primary.push(source.clone());
-            } else {
-                fallback_indices.push(index);
-                fallback.push(source.clone());
-            }
-        }
-
-        let primary_results = self.primary.render_many(&primary, theme)?;
-        let fallback_results = self.fallback.render_many(&fallback, theme)?;
-        let mut results = sources
-            .iter()
-            .map(|_| Err(DiagramError::RenderFailed("missing renderer result".into())))
-            .collect::<Vec<_>>();
-        for (index, result) in primary_indices.into_iter().zip(primary_results) {
-            results[index] = result;
-        }
-        for (index, result) in fallback_indices.into_iter().zip(fallback_results) {
-            results[index] = result;
-        }
-        Ok(results)
-    }
-}
-
 /// Virtual path for a diagram source: `diagrams/<hash16>.svg`.
 pub fn diagram_vpath(source: &str) -> String {
     format!(
@@ -400,6 +296,7 @@ pub struct DiagramCollector {
 }
 
 impl DiagramCollector {
+    /// Register a diagram occurrence; returns the virtual path its SVG is written to.
     pub fn request(&mut self, page: &str, line: usize, source: &str) -> String {
         let vpath = diagram_vpath(source);
         self.sources
@@ -416,6 +313,7 @@ impl DiagramCollector {
     }
 }
 
+/// SVGs keyed by virtual path, plus per-diagram errors and non-fatal warnings.
 #[derive(Debug, Default)]
 pub struct RenderedDiagrams {
     pub svgs: BTreeMap<String, String>,
@@ -666,107 +564,6 @@ mod tests {
             "font problems are warnings, not errors"
         );
         assert_eq!(check_svg(bad).unwrap().len(), 1);
-    }
-
-    #[test]
-    fn diagram_kind_skips_comments_init_and_frontmatter() {
-        assert_eq!(diagram_kind("graph TD; A-->B"), "graph");
-        assert_eq!(
-            diagram_kind(
-                "
-  flowchart LR
- A-->B"
-            ),
-            "flowchart"
-        );
-        assert_eq!(
-            diagram_kind(
-                "%% a comment
-%%{init: {}}%%
-sequenceDiagram
- A->>B: x"
-            ),
-            "sequenceDiagram"
-        );
-        assert_eq!(
-            diagram_kind(
-                "---
-title: T
----
-classDiagram
- class A"
-            ),
-            "classDiagram"
-        );
-        assert_eq!(
-            diagram_kind(
-                "stateDiagram-v2
- [*] --> A"
-            ),
-            "stateDiagram-v2"
-        );
-        assert_eq!(diagram_kind("pie title Pets"), "pie");
-        assert_eq!(diagram_kind(""), "");
-    }
-
-    #[test]
-    fn routing_sends_types_to_the_right_backend() {
-        struct Named(&'static str);
-        impl DiagramRenderer for Named {
-            fn render(&self, _s: &str, _t: &Theme) -> Result<String, DiagramError> {
-                Ok(format!("<svg>{}</svg>", self.0))
-            }
-            fn name(&self) -> String {
-                self.0.to_string()
-            }
-        }
-        let r = RoutingRenderer {
-            primary: Box::new(Named("native")),
-            fallback: Box::new(Named("external")),
-            kinds: NATIVE_KINDS.iter().map(|k| k.to_string()).collect(),
-        };
-        let t = Theme::embedded();
-        assert_eq!(
-            r.render("graph TD; A-->B", &t).unwrap(),
-            "<svg>native</svg>"
-        );
-        assert_eq!(
-            r.render(
-                "stateDiagram-v2
- [*] --> A",
-                &t
-            )
-            .unwrap(),
-            "<svg>native</svg>"
-        );
-        assert_eq!(
-            r.render(
-                "sequenceDiagram
- A->>B: x",
-                &t
-            )
-            .unwrap(),
-            "<svg>external</svg>"
-        );
-        assert_eq!(
-            r.render(
-                "erDiagram
- A ||--o{ B : x",
-                &t
-            )
-            .unwrap(),
-            "<svg>external</svg>"
-        );
-        assert_eq!(
-            r.render(
-                "pie
- \"a\": 1",
-                &t
-            )
-            .unwrap(),
-            "<svg>external</svg>"
-        );
-        assert!(r.name().contains("native") && r.name().contains("external"));
     }
 
     #[test]
@@ -1033,28 +830,6 @@ classDiagram
     fn test_font_problems_syntax_variants() {
         assert!(font_problems("<text font-family x>").is_empty());
         assert!(font_problems("<text font-family=Arial>").is_empty());
-    }
-
-    #[test]
-    fn test_routing_renderer_cache_id() {
-        struct MockBackend;
-        impl DiagramRenderer for MockBackend {
-            fn render(&self, _s: &str, _t: &Theme) -> Result<String, DiagramError> {
-                Ok("<svg></svg>".into())
-            }
-            fn name(&self) -> String {
-                "mock".into()
-            }
-            fn cache_id(&self) -> String {
-                "id1".into()
-            }
-        }
-        let r = RoutingRenderer {
-            primary: Box::new(MockBackend),
-            fallback: Box::new(MockBackend),
-            kinds: vec!["k1".into()],
-        };
-        assert!(r.cache_id().contains("routing[k1]"));
     }
 
     #[test]

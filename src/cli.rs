@@ -8,7 +8,7 @@ use clap::{Parser, Subcommand, ValueEnum};
     about = "Build PDF books from Markdown",
     long_about = "Build one accessible PDF book per tier folder from Markdown pages and images.
 
-The Typst compiler and sekien Mermaid renderer are embedded; external renderers remain optional.",
+The Typst compiler and sekien, merman, and mermaid-rs Mermaid renderers are embedded; external renderers remain optional.",
     after_help = "EXIT CODES:
   0  success
   1  content or build error (the message names the page and line)
@@ -151,10 +151,12 @@ pub struct InitArgs {
     pub force: bool,
 }
 
+/// Diagram rendering backend; mirrors `[diagrams] backend` in `hideo.toml`.
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum DiagramBackend {
     Sekien,
-    Native,
+    Merman,
+    MermaidRs,
     External,
     Off,
 }

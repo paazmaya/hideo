@@ -21,6 +21,8 @@ allow = [
   "Unicode-3.0",
   "Unlicense",
   "Zlib",
+  # merman-elk-layered (pulled in by merman's default layout-elk feature) is EPL-2.0.
+  "EPL-2.0",
 ]
 confidence-threshold = 0.9
 

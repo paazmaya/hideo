@@ -325,31 +325,36 @@ fn test_real_sekien_output_passes_the_post_conditions() {
 }
 
 #[test]
-fn test_real_native_fallback_uses_sekien() {
-    if std::env::var_os("HIDEO_REQUIRE_SEKIEN").is_none() {
-        eprintln!("skipped: HIDEO_REQUIRE_SEKIEN is not set");
-        return;
+fn test_real_merman_and_mermaid_rs_outputs_pass_the_post_conditions() {
+    for backend in ["merman", "mermaid-rs"] {
+        let input = tempfile::tempdir().unwrap();
+        copy_dir(&fixture("diagrams"), input.path());
+        let config_path = input.path().join("hideo.toml");
+        let config = std::fs::read_to_string(&config_path).unwrap();
+        std::fs::write(
+            config_path,
+            config.replace("backend = \"external\"", &format!("backend = \"{backend}\"")),
+        )
+        .unwrap();
+        if backend == "merman" {
+            append_sequence_diagram(input.path());
+        }
+        let out = tempfile::tempdir().unwrap();
+        let rendered = build(input.path(), out.path(), &[]);
+        assert!(
+            rendered.status.success(),
+            "{backend}: {}",
+            stderr(&rendered)
+        );
+        assert!(!stderr(&rendered).contains("foreignObject"));
+        let doc = load(&out.path().join("required.pdf"));
+        let figures = struct_elems(&doc)
+            .iter()
+            .filter(|e| e.role == "Figure")
+            .count();
+        let min_figures = if backend == "merman" { 4 } else { 3 };
+        assert!(figures >= min_figures, "{backend}: {figures} figures");
     }
-    let input = tempfile::tempdir().unwrap();
-    copy_dir(&fixture("diagrams"), input.path());
-    let config_path = input.path().join("hideo.toml");
-    let config = std::fs::read_to_string(&config_path).unwrap();
-    std::fs::write(
-        config_path,
-        config.replace("backend = \"external\"", "backend = \"native\""),
-    )
-    .unwrap();
-    append_sequence_diagram(input.path());
-    let out = tempfile::tempdir().unwrap();
-    let rendered = build(input.path(), out.path(), &[]);
-    assert!(rendered.status.success(), "{}", stderr(&rendered));
-    assert!(!stderr(&rendered).contains("foreignObject"));
-    let doc = load(&out.path().join("required.pdf"));
-    let figures = struct_elems(&doc)
-        .iter()
-        .filter(|e| e.role == "Figure")
-        .count();
-    assert!(figures >= 4, "{figures} figures");
 }
 
 #[test]

@@ -91,7 +91,8 @@ fn validate_jobs(jobs: Option<usize>) -> Result<(), ConfigError> {
 fn backend_from_cli(config: &Config, flag: Option<DiagramBackend>) -> DiagramBackendConfig {
     match flag {
         Some(DiagramBackend::Sekien) => DiagramBackendConfig::Sekien,
-        Some(DiagramBackend::Native) => DiagramBackendConfig::Native,
+        Some(DiagramBackend::Merman) => DiagramBackendConfig::Merman,
+        Some(DiagramBackend::MermaidRs) => DiagramBackendConfig::MermaidRs,
         Some(DiagramBackend::External) => DiagramBackendConfig::External,
         Some(DiagramBackend::Off) => DiagramBackendConfig::Off,
         None => config.diagrams.backend,
@@ -298,12 +299,16 @@ mod tests {
             DiagramBackendConfig::Sekien
         );
         assert_eq!(
+            backend_from_cli(&cfg, Some(DiagramBackend::Merman)),
+            DiagramBackendConfig::Merman
+        );
+        assert_eq!(
             backend_from_cli(&cfg, Some(DiagramBackend::External)),
             DiagramBackendConfig::External
         );
         assert_eq!(
-            backend_from_cli(&cfg, Some(DiagramBackend::Native)),
-            DiagramBackendConfig::Native
+            backend_from_cli(&cfg, Some(DiagramBackend::MermaidRs)),
+            DiagramBackendConfig::MermaidRs
         );
         assert_eq!(
             backend_from_cli(&cfg, Some(DiagramBackend::Off)),
