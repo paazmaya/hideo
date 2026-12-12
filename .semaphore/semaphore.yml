@@ -31,6 +31,12 @@ global_job_config:
     # the 25 GB disk and the 4 GB of memory of an e1-standard-2. Compile time is the same.
     - name: CARGO_PROFILE_DEV_DEBUG
       value: "0"
+    - name: SONAR_SCANNER_VERSION
+      value: "8.5.0.16571"
+
+  secrets:
+    - name: HIDEO_SONAR_TOKEN
+
   prologue:
     commands:
       - checkout
@@ -86,6 +92,12 @@ blocks:
             - cargo +nightly-2026-11-21 llvm-cov --lib --locked --cobertura --output-path unit-coverage.xml
             - cargo +nightly-2026-11-21 llvm-cov report --show-missing-lines
             - artifact push workflow unit-coverage.xml
+
+            - export SONAR_SCANNER_HOME=$HOME/.sonar/sonar-scanner-$SONAR_SCANNER_VERSION-linux-x64
+            - curl --create-dirs -sSLo $HOME/.sonar/sonar-scanner.zip https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-$SONAR_SCANNER_VERSION-linux-x64.zip
+            - unzip -o $HOME/.sonar/sonar-scanner.zip -d $HOME/.sonar/
+            - export PATH=$SONAR_SCANNER_HOME/bin:$PATH
+            - sonar-scanner
       epilogue:
         always:
           commands:
