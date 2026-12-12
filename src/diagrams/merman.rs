@@ -1,7 +1,8 @@
-//! In-process `merman` Mermaid renderer backend.
+//! In-process [`merman`](https://crates.io/crates/merman) Mermaid renderer backend.
 //!
 //! Uses `merman` (pure Rust, no Node, Chromium, or OS WebView) with deterministic SVG output
-//! and the `resvg_safe` post-processing pipeline so SVGs embed cleanly into Typst.
+//! and the [`resvg`](https://github.com/linebender/resvg) post-processing pipeline so SVGs
+//! embed cleanly into Typst.
 
 use merman::svg::SvgPipeline;
 use merman::{
@@ -16,6 +17,7 @@ use super::{DiagramError, DiagramRenderer, Theme};
 pub struct MermanRenderer;
 
 impl MermanRenderer {
+    /// Create a renderer; it holds no state and can be shared.
     pub fn new() -> Self {
         Self
     }

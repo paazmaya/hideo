@@ -1,4 +1,4 @@
-//! Accessibility (plan 7.10): inspect the structure tree of the generated PDFs.
+//! Accessibility: inspect the structure tree of the generated PDFs.
 
 use std::collections::BTreeSet;
 

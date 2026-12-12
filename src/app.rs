@@ -1,4 +1,4 @@
-//! Command line behaviour: `build`, `check`, `list` and exit codes (plan 7.3).
+//! Command line behaviour: `build`, `check`, `list` and exit codes.
 //!
 //! Exit codes: `0` success; `1` build or content error; `2` usage or configuration error.
 
@@ -19,8 +19,11 @@ use crate::error::{ConfigError, WarningCode};
 use crate::linkmap::UnresolvedLink;
 use crate::report::{self, Report, Stats};
 
+/// Exit code for a successful run.
 pub const EXIT_OK: u8 = 0;
+/// Exit code for a content or build error.
 pub const EXIT_CONTENT: u8 = 1;
+/// Exit code for a usage or configuration error.
 pub const EXIT_USAGE: u8 = 2;
 
 fn resolve_verbosity(cli: &Cli) -> Verbosity {
@@ -33,6 +36,8 @@ fn resolve_verbosity(cli: &Cli) -> Verbosity {
     }
 }
 
+/// Entry point of the CLI: resolve verbosity, dispatch the subcommand and map the result
+/// to a process exit code. Configuration errors are printed and yield [`EXIT_USAGE`].
 pub fn run(cli: Cli) -> ExitCode {
     let verbosity = resolve_verbosity(&cli);
     crate::logger::init(verbosity);

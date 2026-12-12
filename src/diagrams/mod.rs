@@ -1,7 +1,13 @@
-//! Diagram rendering (plan 7.7, F15).
+//! Diagram rendering.
 //!
-//! Sekien is the default in-process backend. merman, mermaid-rs, and external command-based
-//! backends remain available. Whatever the backend, [`check_svg`] enforces the post-conditions.
+//! [Mermaid](https://mermaid.js.org) source is turned into SVG by one of several backends:
+//! [`sekien`](https://crates.io/crates/sekien) (the default, an in-process WebView renderer
+//! with a bundled Mermaid.js), [`merman`](https://crates.io/crates/merman),
+//! [`mermaid-rs-renderer`](https://crates.io/crates/mermaid-rs-renderer), and external
+//! `mmdc`-compatible commands such as
+//! [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) or
+//! [`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer). Whatever the backend,
+//! [`check_svg`] enforces the post-conditions.
 
 pub mod external;
 pub mod mermaid_rs;
@@ -17,7 +23,8 @@ use crate::error::{ErrorCode, HideoError, Warning, WarningCode};
 /// Bump when diagram post-processing changes, to invalidate caches.
 pub const DIAGRAM_PIPELINE_VERSION: &str = "hideo_diagram_v2";
 
-/// Font families embedded in the binary (via `typst-kit/embedded-fonts`).
+/// Font families embedded in the binary (via [`typst-kit`](https://crates.io/crates/typst-kit)'s
+/// `embedded-fonts` feature).
 pub const EMBEDDED_FAMILIES: [&str; 5] = [
     "readex pro",
     "libertinus serif",
@@ -29,6 +36,8 @@ pub const EMBEDDED_FAMILIES: [&str; 5] = [
 /// Mermaid theme as JSON, shared by every backend.
 #[derive(Debug, Clone)]
 pub struct Theme {
+    /// The theme as a JSON string in Mermaid's `themeVariables` shape
+    /// ([Mermaid configuration docs](https://mermaid.js.org/config/configuration.html)).
     pub json: String,
 }
 
@@ -79,20 +88,26 @@ impl Theme {
 /// Why a diagram could not be rendered or accepted.
 #[derive(Debug, thiserror::Error)]
 pub enum DiagramError {
+    /// The backend could not produce an SVG; carries its error message.
     #[error("{0}")]
     RenderFailed(String),
+    /// The renderer did not finish within the timeout and was killed; carries the seconds.
     #[error("the renderer did not finish within {0} seconds and was killed")]
     Timeout(u64),
+    /// The output contains `<foreignObject>`, which Typst renders incorrectly.
     #[error(
         "the output contains <foreignObject>, which Typst renders incorrectly (labels vanish); set htmlLabels to false in the diagram theme"
     )]
     ForeignObject,
+    /// The output is not an SVG document.
     #[error("the output is not an SVG document")]
     InvalidSvg,
+    /// Underlying I/O error (e.g. spawning the external renderer).
     #[error("{0}")]
     Io(#[from] std::io::Error),
 }
 
+/// A backend that turns Mermaid source into an SVG string.
 pub trait DiagramRenderer: Send + Sync {
     /// Render Mermaid source to an SVG string.
     fn render(&self, source: &str, theme: &Theme) -> Result<String, DiagramError>;
@@ -122,7 +137,7 @@ pub trait DiagramRenderer: Send + Sync {
     }
 }
 
-/// Post-conditions for every backend (plan 7.7). Returns warnings about fonts.
+/// Post-conditions every backend's output must satisfy; returns warnings about fonts.
 pub fn check_svg(svg: &str) -> Result<Vec<String>, DiagramError> {
     let mut rest = svg.trim_start();
     // Skip an XML prolog, comments and a doctype.
@@ -282,16 +297,19 @@ fn write_cache(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// Where a diagram occurs in the Markdown.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Occurrence {
+    /// Page (Markdown file path) the diagram appears on.
     pub page: String,
+    /// 1-based line number of the diagram fence.
     pub line: usize,
 }
 
 /// Collects diagram requests while pages are emitted; rendering happens afterwards, batched
-/// and deduplicated by source (plan 7.2 step 8).
+/// and deduplicated by source.
 #[derive(Debug, Default)]
 pub struct DiagramCollector {
-    /// vpath -> source
+    /// vpath -> source.
     pub sources: BTreeMap<String, String>,
+    /// vpath -> every occurrence of that source, for diagnostics and warning locations.
     pub occurrences: BTreeMap<String, Vec<Occurrence>>,
 }
 
@@ -316,8 +334,11 @@ impl DiagramCollector {
 /// SVGs keyed by virtual path, plus per-diagram errors and non-fatal warnings.
 #[derive(Debug, Default)]
 pub struct RenderedDiagrams {
+    /// vpath -> rendered SVG source.
     pub svgs: BTreeMap<String, String>,
+    /// Errors, one per failed diagram (rendering stops after the first failure).
     pub errors: Vec<HideoError>,
+    /// Non-fatal warnings, e.g. about non-embedded fonts.
     pub warnings: Vec<Warning>,
     /// Number of diagrams answered from the disk cache or rendered, for statistics.
     pub rendered: usize,
@@ -467,7 +488,7 @@ fn record_failure(
     ));
 }
 
-/// The error format of plan F15.
+/// Build the `E004` error for a failed diagram, with the source excerpt and backend named.
 pub fn diagram_error(
     page: &str,
     line: usize,

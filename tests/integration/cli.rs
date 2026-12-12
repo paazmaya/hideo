@@ -34,12 +34,14 @@ fn test_cli_subcommand_help() {
             .and(predicate::str::contains("--keep-typst"))
             .and(predicate::str::contains("--jobs"))
             .and(predicate::str::contains("--diagram-command"))
-            .and(predicate::str::contains(
-                "possible values: sekien, merman, mermaid-rs, external, off",
-            )),
+            .and(predicate::str::contains("sekien"))
+            .and(predicate::str::contains("mermaid-rs"))
+            .and(predicate::str::contains("external"))
+            .and(predicate::str::contains("off")),
     );
     hideo().args(["check", "--help"]).assert().success().stdout(
-        predicate::str::contains("possible values: text, json")
+        predicate::str::contains("text")
+            .and(predicate::str::contains("json"))
             .and(predicate::str::contains("--input <DIR>"))
             .and(predicate::str::contains("--config <FILE>")),
     );

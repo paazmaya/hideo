@@ -1,22 +1,24 @@
-//! Table layout and emission (plan F16, 7.5 "Tables").
+//! Table layout and emission.
 //!
-//! The header row is always emitted as `table.header(...)`. A plain first row would be tagged
-//! `TD` in the PDF whatever its styling; only cells inside `table.header` become `TH` with
-//! column scope (plan 7.10).
+//! [`choose_layout`] estimates column widths from the cell text, picks the largest font size
+//! that fits the text width and computes column fractions; [`emit`] turns the result into
+//! Typst `#table` source. The header row is always emitted as `table.header(...)`: a plain
+//! first row would be tagged `TD` in the PDF whatever its styling; only cells inside
+//! `table.header` become `TH` with column scope.
 
 use pulldown_cmark::Alignment;
 
 /// Font sizes tried in order; the first where all minimum column widths fit wins.
 pub const FONT_SIZES_PT: [f64; 3] = [8.5, 7.5, 7.0];
-/// Horizontal cell inset on each side (Appendix B: 4 pt).
+/// Horizontal cell inset on each side (4 pt, matching `set table(inset: 4pt)` in the template).
 pub const CELL_INSET_PT: f64 = 4.0;
 /// Average glyph width of Readex Pro relative to the font size. Readex Pro measures 0.48 em on
-/// English prose; the constant is 0.58 em to allow for capitals, digits and wrapping slack (the
-/// same margin the plan's 0.5 em had for Libertinus Serif, which measures 0.42 em). Approximate;
-/// the hand-computed unit tests below pin the algorithm, not the constant.
+/// English prose; the constant is 0.58 em to allow for capitals, digits and wrapping slack.
+/// Approximate; the hand-computed unit tests below pin the algorithm, not the constant.
 pub const AVG_GLYPH_EM: f64 = 0.58;
 /// Tokens at least this long get break opportunities.
 pub const LONG_TOKEN_CHARS: usize = 16;
+/// Zero-width space inserted as a break opportunity inside long tokens; never escaped.
 pub const ZWSP: char = '\u{200B}';
 /// Vertical glyph-box height of a line relative to the font size (Readex Pro metrics).
 pub const GLYPH_LINE_EM: f64 = 1.2;
@@ -31,6 +33,7 @@ pub const WRAP_SLACK: f64 = 1.15;
 /// would otherwise be clipped and lose text. Shorter rows never split.
 pub const TALL_ROW_SHARE: f64 = 0.85;
 
+/// One table cell: escaped Typst markup plus the plain text used for width measuring.
 #[derive(Debug, Clone, Default)]
 pub struct Cell {
     /// Ready to paste between `[` and `]`.
@@ -39,22 +42,30 @@ pub struct Cell {
     pub plain: String,
 }
 
+/// One row of a table (header or body).
 #[derive(Debug, Clone, Default)]
 pub struct TableRow {
+    /// The row's cells; may be shorter than the column count (missing cells render empty).
     pub cells: Vec<Cell>,
-    /// Markdown file line.
+    /// Markdown file line the row came from.
     pub line: usize,
 }
 
+/// A whole table collected from the Markdown events.
 #[derive(Debug, Clone, Default)]
 pub struct TableData {
+    /// Column alignments from the `|:--|` separator row.
     pub aligns: Vec<Alignment>,
+    /// The header row (always emitted inside `table.header`).
     pub header: TableRow,
+    /// Body rows in document order.
     pub rows: Vec<TableRow>,
 }
 
+/// The chosen table layout: font size, column fractions and which rows may split.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
+    /// Font size in points used for every cell of the table.
     pub font_size_pt: f64,
     /// Column widths as fractions summing to 1.0.
     pub fractions: Vec<f64>,
@@ -136,7 +147,11 @@ fn column_widths(data: &TableData, size_pt: f64) -> Vec<(f64, f64)> {
 }
 
 /// Choose the font size and column fractions for `text_width_pt`.
-pub fn plan(data: &TableData, text_width_pt: f64) -> Layout {
+///
+/// Tries [`FONT_SIZES_PT`] in order and keeps the first size whose minimum column widths fit;
+/// when none fits, the smallest size is used and `overflow` is set (the caller warns). Column
+/// widths interpolate between the minimum and preferred widths so fractions always sum to 1.
+pub fn choose_layout(data: &TableData, text_width_pt: f64) -> Layout {
     let mut chosen = None;
     for size in FONT_SIZES_PT {
         let widths = column_widths(data, size);
@@ -174,7 +189,7 @@ pub fn plan(data: &TableData, text_width_pt: f64) -> Layout {
     }
 }
 
-/// Estimated height of a row in points at the planned font size and column widths.
+/// Estimated height of a row in points at the chosen font size and column widths.
 fn estimated_row_height(row: &TableRow, layout: &Layout, text_width_pt: f64) -> f64 {
     let size = layout.font_size_pt;
     let lines = row
@@ -332,7 +347,7 @@ mod tests {
         let g = AVG_GLYPH_EM * 8.5;
         let (p0, p1) = (2.0 * g + 8.0, 6.0 * g + 8.0);
         let d = data(&["ab", "abcdef"], &[&["a", "b"]]);
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         assert_eq!(l.font_size_pt, 8.5);
         assert!(!l.overflow);
         assert!(
@@ -351,14 +366,14 @@ mod tests {
         // Eight columns: even at 7.0 pt 8 * min(7.0) > W, so nothing fits -> 7.0 pt and overflow.
         assert!(8.0 * min(7.0) > W);
         let d = data(&[word; 8], &[&[word; 8]]);
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         assert_eq!(l.font_size_pt, 7.0);
         assert!(l.overflow);
 
         // Six columns: 8.5 pt does not fit, 7.5 pt does -> 7.5.
         assert!(6.0 * min(8.5) > W && 6.0 * min(7.5) <= W);
         let d = data(&[word; 6], &[&[word; 6]]);
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         assert_eq!(l.font_size_pt, 7.5);
         assert!(!l.overflow);
     }
@@ -368,7 +383,7 @@ mod tests {
         // col0 short, col1 long text with spaces: preferred > available, minimum small.
         let long = "word ".repeat(60);
         let d = data(&["id", "text"], &[&["1", long.trim()]]);
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         let s = l.font_size_pt;
         assert_eq!(s, 8.5);
         let min0 = 2.0 * AVG_GLYPH_EM * 8.5 + 8.0; // "id"
@@ -406,7 +421,7 @@ mod tests {
     #[test]
     fn test_table_empty_data() {
         let d = TableData::default();
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         assert!(l.fractions.is_empty());
     }
 
@@ -427,7 +442,7 @@ mod tests {
                 line: 2,
             }],
         };
-        let l = plan(&d, 100.0);
+        let l = choose_layout(&d, 100.0);
         assert!(!l.overflow, "broken URL has short minimum width");
     }
 
@@ -435,7 +450,7 @@ mod tests {
     fn test_table_emit_uses_table_header_and_alignment() {
         let mut d = data(&["A", "B", "C"], &[&["1", "2", "3"], &["4", "5"]]);
         d.aligns = vec![Alignment::Left, Alignment::Center, Alignment::Right];
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         let text: Vec<String> = emit(&d, &l).into_iter().map(|(t, _)| t).collect();
         let joined = text.join("\n");
         assert!(joined.contains("table.header([A], [B], [C]),"), "{joined}");
@@ -457,7 +472,7 @@ mod tests {
             &["A", "B"],
             &[&["short", "also short"], &["huge", long.trim()]],
         );
-        let mut layout = plan(&d, 453.5);
+        let mut layout = choose_layout(&d, 453.5);
         mark_tall_rows(&mut layout, &d, 453.5, 700.0);
         assert_eq!(layout.tall_rows, vec![1], "only the huge row");
         let out: Vec<String> = emit(&d, &layout).into_iter().map(|(t, _)| t).collect();
@@ -485,7 +500,7 @@ mod tests {
             .collect();
         let slices: Vec<&[&str]> = refs.iter().map(Vec::as_slice).collect();
         let d = data(&["Name", "Text"], &slices);
-        let mut layout = plan(&d, 453.5);
+        let mut layout = choose_layout(&d, 453.5);
         mark_tall_rows(&mut layout, &d, 453.5, 700.0);
         assert!(layout.tall_rows.is_empty());
     }
@@ -493,7 +508,7 @@ mod tests {
     #[test]
     fn test_table_emit_line_map() {
         let d = data(&["A"], &[&["1"], &["2"]]);
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         let lines = emit(&d, &l);
         let header_line = lines
             .iter()
@@ -512,7 +527,7 @@ mod tests {
     #[test]
     fn test_table_fractions_sum_to_one_for_degenerate_input() {
         let d = data(&["", ""], &[&["", ""]]);
-        let l = plan(&d, W);
+        let l = choose_layout(&d, W);
         assert!((l.fractions.iter().sum::<f64>() - 1.0).abs() < 1e-9);
         assert!(l.fractions.iter().all(|f| *f >= 0.0));
     }
@@ -520,7 +535,7 @@ mod tests {
     #[test]
     fn test_table_single_column_and_header_only() {
         let d = data(&["Only"], &[]);
-        let mut l = plan(&d, W);
+        let mut l = choose_layout(&d, W);
         mark_tall_rows(&mut l, &d, W, 700.0);
         assert_eq!(l.font_size_pt, 8.5);
         assert!(!l.overflow);
@@ -539,7 +554,7 @@ mod tests {
         let headers = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"];
         let row = ["alpha"; 10];
         let d = data(&headers, &[&row]);
-        let l = plan(&d, 150.0);
+        let l = choose_layout(&d, 150.0);
         assert_eq!(l.font_size_pt, 7.0);
         assert!(l.overflow);
         assert_eq!(l.fractions.len(), 10);
@@ -552,7 +567,7 @@ mod tests {
         // Explicit line breaks with short lines still occupy many vertical lines.
         let many_lines = "short\n".repeat(45);
         let d = data(&["Key", "Value"], &[&["k", many_lines.trim_end()]]);
-        let mut layout = plan(&d, W);
+        let mut layout = choose_layout(&d, W);
         mark_tall_rows(&mut layout, &d, W, 700.0);
         assert_eq!(
             layout.tall_rows,
@@ -566,7 +581,7 @@ mod tests {
         // ~400 words in the wide column (~55-65% of an A4 text area at 8.5pt) should stay unbroken.
         let medium = "word ".repeat(400);
         let d = data(&["Item", "Description"], &[&["A", medium.trim()]]);
-        let mut layout = plan(&d, 481.9);
+        let mut layout = choose_layout(&d, 481.9);
         mark_tall_rows(&mut layout, &d, 481.9, 739.8);
         assert!(
             layout.tall_rows.is_empty(),
@@ -585,7 +600,7 @@ mod tests {
             &["Col", header_lines.trim_end()],
             &[&["1", body_lines.trim_end()]],
         );
-        let mut layout = plan(&d, 481.9);
+        let mut layout = choose_layout(&d, 481.9);
         mark_tall_rows(&mut layout, &d, 481.9, 739.8);
         assert_eq!(
             layout.tall_rows,
@@ -594,7 +609,7 @@ mod tests {
         );
     }
 
-    // ---- property tests (plan 8.3) ------------------------------------------------------
+    // ---- property tests ------------------------------------------------------------------
 
     use proptest::prelude::*;
 
@@ -613,7 +628,7 @@ mod tests {
                 .map(|(r, cells)| TableRow { cells: cells.iter().take(columns).map(|t| cell(t)).collect(), line: 2 + r })
                 .collect();
             let data = TableData { aligns: vec![Alignment::None; columns], header, rows };
-            let layout = plan(&data, width);
+            let layout = choose_layout(&data, width);
             prop_assert_eq!(layout.fractions.len(), columns);
             prop_assert!((layout.fractions.iter().sum::<f64>() - 1.0).abs() < 1e-9);
             prop_assert!(layout.fractions.iter().all(|f| *f >= 0.0 && f.is_finite()));

@@ -1,4 +1,8 @@
-//! A parsed page: key, headings with unique ids, line index (plan F5, F6, 5, 7.2 steps 3-4).
+//! A parsed page: key, headings with unique ids, line index.
+//!
+//! [`Page::build`] turns a [`SourcePage`] into a [`Page`]: it extracts every heading with a
+//! unique, linkable id and precomputes a byte-offset-to-line index so diagnostics can name
+//! exact file lines.
 
 use std::collections::HashSet;
 use std::panic::{self, AssertUnwindSafe};
@@ -10,27 +14,36 @@ use crate::error::{ErrorCode, HideoError};
 use crate::frontmatter::Frontmatter;
 use crate::markdown::parser_options;
 
+/// One Markdown heading found on a page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heading {
+    /// Heading level, 1-6.
     pub level: u8,
+    /// Plain text of the heading (inline markup stripped).
     pub text: String,
     /// Final id, unique within the page.
     pub id: String,
+    /// Whether the id came from an explicit `{#id}` attribute rather than the text.
     pub explicit: bool,
     /// File line of the heading.
     pub line: usize,
 }
 
+/// A Markdown page ready for emission: parsed headings plus the data link resolution needs.
 #[derive(Debug, Clone)]
 pub struct Page {
-    /// Typst label of the page itself, unique across the tier (F6).
+    /// Typst label of the page itself, unique across the tier.
     pub key: String,
     /// Path relative to the source folder, forward slashes. Used in diagnostics and link
     /// resolution.
     pub rel_path: String,
+    /// Tier (folder) name this page belongs to.
     pub tier: String,
+    /// Parsed frontmatter.
     pub frontmatter: Frontmatter,
+    /// Markdown body after the frontmatter fences.
     pub body: String,
+    /// Headings in document order with unique ids.
     pub headings: Vec<Heading>,
     line_starts: Vec<usize>,
 }
@@ -61,12 +74,13 @@ impl Page {
         self.frontmatter.body_line_offset + index + 1
     }
 
+    /// The page title from the frontmatter (empty string when absent).
     pub fn title(&self) -> &str {
         self.frontmatter.title.as_deref().unwrap_or("")
     }
 
     fn extract_headings(&self) -> Result<Vec<Heading>, Vec<HideoError>> {
-        // Guard against pulldown-cmark panics on hostile input (plan 5.1).
+        // Guard against pulldown-cmark panics on hostile input: a panic becomes an E005.
         let found = panic::catch_unwind(AssertUnwindSafe(|| self.scan_headings()));
         let raw = found.map_err(|_| {
             vec![
@@ -107,7 +121,7 @@ impl Page {
                     let base = slugify(&h.text);
                     let mut candidate = base.clone();
                     let mut n = 0;
-                    // `-1`, `-2`, ... in document order; also avoid explicit ids (F5).
+                    // `-1`, `-2`, ... in document order; also avoid explicit ids.
                     while used.contains(&candidate) || explicit_ids.contains(candidate.as_str()) {
                         n += 1;
                         candidate = format!("{base}-{n}");
@@ -177,7 +191,7 @@ fn build_line_starts(text: &str) -> Vec<usize> {
     starts
 }
 
-/// Heading slug (F5): lowercase, keep alphanumerics, `_` and `-`, each whitespace character
+/// Heading slug: lowercase, keep alphanumerics, `_` and `-`, each whitespace character
 /// becomes a hyphen (runs do not collapse), other punctuation is dropped, empty becomes
 /// `section`.
 pub fn slugify(text: &str) -> String {
@@ -198,7 +212,7 @@ pub fn slugify(text: &str) -> String {
     }
 }
 
-/// `^[a-zA-Z][a-zA-Z0-9_-]*$`
+/// Whether `id` is a valid explicit heading id: `^[a-zA-Z][a-zA-Z0-9_-]*$`.
 pub fn is_valid_explicit_id(id: &str) -> bool {
     let mut chars = id.chars();
     matches!(chars.next(), Some(c) if c.is_ascii_alphabetic())
@@ -228,7 +242,7 @@ pub fn page_key(rel_path: &str) -> String {
     }
 }
 
-/// Assign unique keys to the pages of one tier, preserving order (F6). Collisions such as
+/// Assign unique keys to the pages of one tier, preserving order. Collisions such as
 /// `a_b.md` and `a-b.md` get `-2`, `-3`, ... suffixes.
 pub fn assign_keys(sources: &[SourcePage]) -> Vec<String> {
     let mut used: HashSet<String> = HashSet::new();
@@ -394,7 +408,7 @@ mod tests {
         );
     }
 
-    // ---- property tests (plan 8.3) ------------------------------------------------------
+    // ---- property tests ------------------------------------------------------------------
 
     use proptest::prelude::*;
 

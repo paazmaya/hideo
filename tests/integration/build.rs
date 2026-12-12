@@ -183,7 +183,7 @@ fn test_external_links_become_uri_annotations() {
 
 #[test]
 fn test_reproducible_two_builds_identical() {
-    // Separate processes with different worker counts (plan F19).
+    // Separate processes with different worker counts must produce identical output.
     for name in ["repro", "full"] {
         let (a, ra) = build_fixture(name, &["--jobs", "1", "--diagrams", "off", "-q"]);
         let (b, rb) = build_fixture(name, &["--jobs", "8", "--diagrams", "off", "-q"]);
@@ -255,7 +255,7 @@ fn test_windows_paths_fixture_resolves_links_identically_on_every_os() {
     let find = |code: &str| -> Vec<&serde_json::Value> {
         warnings.iter().filter(|w| w["code"] == code).collect()
     };
-    // `MIXED%20case.md` resolves with a case warning on every platform (F7).
+    // `MIXED%20case.md` resolves with a case warning on every platform.
     let w005 = find("W005");
     assert_eq!(w005.len(), 1, "{warnings:?}");
     assert!(

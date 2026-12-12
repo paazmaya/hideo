@@ -1,4 +1,8 @@
-//! Configuration file (`hideo.toml`), see plan 7.4 and Appendix A.
+//! Configuration file (`hideo.toml`).
+//!
+//! [`Config::load`] reads and validates the file; every `[section]` maps to a `*Config`
+//! struct below. `hideo init` writes the fully commented reference file (`init::DEFAULT_CONFIG`).
+//! Unknown keys are rejected (`deny_unknown_fields`) so typos fail loudly.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -10,34 +14,48 @@ use crate::error::{ConfigError, WarningCode};
 /// Default diagram theme, embedded so the binary works without the `assets/` folder.
 pub const DEFAULT_DIAGRAM_THEME: &str = include_str!("../assets/mermaid-theme.json");
 
+/// The parsed `hideo.toml`: book metadata plus per-section settings.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// Tier folder names to build, in book order. Each becomes one PDF.
     pub tiers: Vec<String>,
+    /// Per-tier overrides, keyed by tier name (`[tier.<name>]`).
     #[serde(default)]
     pub tier: BTreeMap<String, TierConfig>,
+    /// File and directory name prefixes skipped during discovery (default `["_", "."]`).
     #[serde(default = "default_ignore_prefixes")]
     pub ignore_prefixes: Vec<String>,
 
+    /// Page geometry: width, margins and hero height.
     #[serde(default)]
     pub page: PageConfig,
+    /// Image encoding settings and optional contents/cover images.
     #[serde(default)]
     pub images: ImagesConfig,
+    /// Cover page content: title, author, subtitle, panel geometry.
     #[serde(default)]
     pub cover: CoverConfig,
+    /// Table of contents page: column count and heading text.
     #[serde(default)]
     pub contents: ContentsConfig,
+    /// Mermaid diagram backend and its options.
     #[serde(default)]
     pub diagrams: DiagramsConfig,
+    /// Build-time options such as the image/diagram cache directory.
     #[serde(default)]
     pub build: BuildConfig,
+    /// Warning handling: promotion to errors and suppression list.
     #[serde(default)]
     pub diagnostics: DiagnosticsConfig,
+    /// Link handling, e.g. automatic `mailto:` detection.
     #[serde(default)]
     pub links: LinksConfig,
 
-    /// Required: the document language is never silently English (decision D11).
+    /// Required: the document language (`book.lang`) is never silently English.
     pub book: BookConfig,
+    /// Accessibility switches for the tagged PDF
+    /// ([PDF/UA-1](https://pdfa.org/resource/iso-14289-pdfua/)).
     #[serde(default)]
     pub accessibility: AccessibilityConfig,
 
@@ -50,12 +68,17 @@ fn default_ignore_prefixes() -> Vec<String> {
     vec!["_".to_string(), ".".to_string()]
 }
 
+/// `[page]` section: physical page size and the hero band height.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct PageConfig {
+    /// Page width in millimetres (height is fixed at A4, 297 mm).
     pub width_mm: f64,
+    /// Left/right page margin in millimetres.
     pub margin_x_mm: f64,
+    /// Top/bottom page margin in millimetres.
     pub margin_y_mm: f64,
+    /// Height of the hero image band at the top of a content page, in millimetres.
     pub hero_height_mm: f64,
 }
 
@@ -70,12 +93,17 @@ impl Default for PageConfig {
     }
 }
 
+/// `[images]` section: raster image processing and cover/contents artwork.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct ImagesConfig {
+    /// Output resolution of processed JPEGs in dots per inch.
     pub dpi: u32,
+    /// JPEG quality, 1-100.
     pub jpeg_quality: u8,
+    /// Optional image shown at the top of the contents page.
     pub contents_hero: Option<String>,
+    /// Cover image path pattern; `{tier}` is replaced with the tier name.
     pub cover_pattern: String,
 }
 
@@ -90,14 +118,20 @@ impl Default for ImagesConfig {
     }
 }
 
+/// `[cover]` section: book title, author and the cover text panel.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct CoverConfig {
+    /// Book title; becomes the PDF document title.
     pub title: String,
+    /// Book author shown on the cover.
     pub author: String,
+    /// Cover subtitle template; `{Tier}`/`{tier}` are replaced with the tier name.
     #[serde(alias = "tier_line")]
     pub subtitle: String,
+    /// Width of the cover text panel in millimetres.
     pub panel_width_mm: f64,
+    /// Left margin of the cover panel from the page edge, in millimetres.
     #[serde(alias = "panel_offset_mm")]
     pub panel_margin_mm: f64,
 }
@@ -114,15 +148,19 @@ impl Default for CoverConfig {
     }
 }
 
+/// Per-tier overrides in `[tiers.<name>]`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct TierConfig {
+    /// Per-tier cover subtitle override; `None` falls back to `[cover] subtitle`.
     pub subtitle: Option<String>,
 }
 
+/// `[contents]` section: layout of the generated table of contents page.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct ContentsConfig {
+    /// Number of columns of the contents outline (1-4).
     pub columns: usize,
     /// Heading of the contents page (translate it for non-English books).
     pub title: String,
@@ -141,22 +179,34 @@ impl Default for ContentsConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum DiagramBackendConfig {
+    /// [`sekien`](https://crates.io/crates/sekien): in-process WebView renderer with bundled
+    /// Mermaid.js (default).
     #[default]
     Sekien,
+    /// [`merman`](https://crates.io/crates/merman): pure-Rust in-process Mermaid renderer.
     Merman,
+    /// [`mermaid-rs-renderer`](https://crates.io/crates/mermaid-rs-renderer): pure-Rust
+    /// in-process Mermaid renderer.
     #[serde(rename = "mermaid-rs")]
     MermaidRs,
+    /// An external `mmdc`-compatible command such as
+    /// [mermaid-cli](https://github.com/mermaid-js/mermaid-cli).
     External,
+    /// Do not render diagrams; show the Mermaid source as a code block.
     Off,
 }
 
+/// `[diagrams]` section: backend selection and options for Mermaid rendering.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct DiagramsConfig {
     /// `sekien` (default), `merman`, `mermaid-rs`, `external` or `off`.
     pub backend: DiagramBackendConfig,
+    /// Executable of the `external` backend; may contain `{input}`/`{output}`/`{theme}` placeholders via `args`.
     pub command: String,
+    /// Arguments for the `external` backend; `{input}`, `{output}` and `{theme}` are substituted per diagram.
     pub args: Vec<String>,
+    /// Seconds before an `external` backend invocation is killed.
     pub timeout_s: u64,
     /// Path to a Mermaid config JSON. When absent the embedded default theme is used.
     pub theme: Option<String>,
@@ -179,10 +229,11 @@ impl Default for DiagramsConfig {
     }
 }
 
+/// `[build]` section: cache and build-time options.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct BuildConfig {
-    /// Relative to the output folder (plan 7.6).
+    /// Cache directory for processed images and rendered diagrams, relative to the output folder.
     pub cache_dir: String,
 }
 
@@ -194,19 +245,24 @@ impl Default for BuildConfig {
     }
 }
 
+/// `[diagnostics]` section: warning escalation and suppression.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct DiagnosticsConfig {
+    /// Turn every warning into an error (the PDF is not written).
     pub warnings_as_errors: bool,
+    /// Warning codes to suppress entirely.
     pub suppress_warnings: Vec<WarningCode>,
 }
 
 impl DiagnosticsConfig {
+    /// Whether `code` is in the suppression list.
     pub fn suppresses(&self, code: WarningCode) -> bool {
         self.suppress_warnings.contains(&code)
     }
 }
 
+/// `[links]` section: automatic link rewriting options.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct LinksConfig {
@@ -220,16 +276,22 @@ impl Default for LinksConfig {
     }
 }
 
+/// `[book]` section; `lang` is required.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct BookConfig {
+    /// BCP 47 language tag for the document (e.g. `"fi"`, `"en-GB"`).
     pub lang: String,
 }
 
+/// `[accessibility]` section.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct AccessibilityConfig {
+    /// Produce a tagged PDF (structure tree for assistive technology).
     pub tagged: bool,
+    /// Validate the PDF against [PDF/UA-1](https://pdfa.org/resource/iso-14289-pdfua/) during
+    /// export.
     pub pdf_ua: bool,
 }
 
@@ -243,7 +305,8 @@ impl Default for AccessibilityConfig {
 }
 
 impl Config {
-    /// Parse a config from TOML text. `base_dir` is the directory relative paths resolve against.
+    /// Parse a config from TOML text and validate it. `base_dir` is the directory relative
+    /// paths in the file resolve against.
     pub fn from_toml(text: &str, base_dir: &Utf8Path) -> Result<Self, ConfigError> {
         Self::from_toml_with_diagram_command(text, base_dir, None)
     }
@@ -284,6 +347,7 @@ impl Config {
             .map_err(|e| ConfigError(format!("{path}: {}", e.0)))
     }
 
+    /// Check the configuration for consistency; returns every problem found.
     pub fn validate(&self) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
 
@@ -364,12 +428,13 @@ impl Config {
         }
     }
 
-    /// Path of the cover image for a tier (relative to the config file).
+    /// Cover image path for `tier`, resolved against the config file's directory.
     pub fn cover_path(&self, tier: &str) -> Utf8PathBuf {
         self.base_dir
             .join(self.images.cover_pattern.replace("{tier}", tier))
     }
 
+    /// Optional contents-page image path resolved against the config file's directory.
     pub fn contents_hero_path(&self) -> Option<Utf8PathBuf> {
         self.images
             .contents_hero
@@ -377,6 +442,7 @@ impl Config {
             .map(|p| self.base_dir.join(p))
     }
 
+    /// Optional custom diagram theme path resolved against the config file's directory.
     pub fn theme_path(&self) -> Option<Utf8PathBuf> {
         self.diagrams.theme.as_ref().map(|p| self.base_dir.join(p))
     }
@@ -391,6 +457,7 @@ impl Config {
         (297.0 - 2.0 * self.page.margin_y_mm) * MM_TO_PT
     }
 
+    /// Cover subtitle for `tier` with `{Tier}`/`{tier}` placeholders substituted.
     pub fn tier_subtitle(&self, tier: &str) -> String {
         let subtitle = self
             .tier
@@ -403,8 +470,10 @@ impl Config {
     }
 }
 
+/// Millimetres to PostScript points (1 mm = 72/25.4 pt).
 pub const MM_TO_PT: f64 = 2.834_645_669;
 
+/// Uppercase the first character of `s`, leaving the rest unchanged.
 pub fn capitalize(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
@@ -413,7 +482,8 @@ pub fn capitalize(s: &str) -> String {
     }
 }
 
-/// Convert a directory name into a human-readable TOC section name.
+/// Convert a directory name into a human-readable TOC section name: strip a leading
+/// numeric prefix (`01-`), turn `-`/`_` into spaces and capitalise.
 pub fn section_title(name: &str) -> String {
     let without_number = name.trim_start_matches(|c: char| c.is_ascii_digit());
     let title: String = without_number
@@ -430,8 +500,8 @@ pub fn section_title(name: &str) -> String {
     )
 }
 
-/// Two or three ASCII letters, optionally followed by subtags of 2-8 alphanumerics
-/// (script or region). This is the subset Typst's `text(lang: ...)` accepts.
+/// Two or three lowercase ASCII letters, optionally followed by up to two subtags of 2-8
+/// alphanumerics (script or region). This is the subset Typst's `text(lang: ...)` accepts.
 fn is_valid_lang(tag: &str) -> bool {
     let mut parts = tag.split('-');
     let lang = parts.next().unwrap_or("");
@@ -664,7 +734,7 @@ title = "T"
     }
 
     #[test]
-    fn test_empty_tier_subtitle_and_legacy_cover_tier_line() {
+    fn test_empty_tier_subtitle_and_cover_key_aliases() {
         let text = MINIMAL.replace(
             "title = \"T\"",
             "title = \"T\"\ntier_line = \"Old {Tier} line\"\npanel_offset_mm = 18",

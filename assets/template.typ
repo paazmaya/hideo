@@ -83,7 +83,7 @@
     },
   )
 
-  // Tables (Appendix B). Header rows come from `table.header(...)`, which is what makes them
+  // Tables. Header rows come from `table.header(...)`, which is what makes them
   // `TH` cells in the tagged PDF; bold and fill here are only the look.
   set table(
     inset: 4pt,
@@ -138,7 +138,7 @@
 #let hideo-diagram(path, alt: none) = fitted-image(path, alt, false)
 
 // The head of a content page: hero pulled into the margins, subtitle, author line.
-// A hero is decorative (an artifact) unless it has alt text (decision D9).
+// A hero is decorative (an artifact) unless it has alt text.
 #let page-head(hero: none, hero-alt: none, subtitle: none, author: none) = {
   if hero != none {
     let picture = if hero-alt == none {

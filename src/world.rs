@@ -1,7 +1,9 @@
-//! The Typst `World`: all inputs live in memory (plan 7.8).
+//! The [Typst](https://typst.app) `World`: all inputs live in memory.
 //!
-//! Only the embedded font families exist (no system fonts), so output cannot vary with the
-//! machine. Typst types are confined to this file and `compile.rs` (plan risk table).
+//! [`HideoWorld`] serves the generated `.typ` files, images and fonts from memory, so the
+//! compile step needs no filesystem access. Only the embedded font families exist (no
+//! system fonts), so output cannot vary with the machine. Typst types are confined to this
+//! file and `compile.rs`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -18,9 +20,10 @@ use typst_kit::fonts::{self, FontStore};
 
 static LIBRARY: LazyLock<LazyHash<Library>> = LazyLock::new(|| LazyHash::new(Library::default()));
 
-/// Readex Pro (SIL OFL 1.1, see `assets/fonts/readexpro/OFL.txt`), the default text font. The
-/// weights the template uses: regular text, medium, semi-bold and bold. Readex Pro has no
-/// italic; the template handles emphasis itself.
+/// [Readex Pro](https://github.com/ThomasJockin/readexpro) (SIL OFL 1.1, see
+/// `assets/fonts/readexpro/OFL.txt`), the default text font. The weights the template uses:
+/// regular text, medium, semi-bold and bold. Readex Pro has no italic; the template handles
+/// emphasis itself.
 const READEX_PRO: [&[u8]; 4] = [
     include_bytes!("../assets/fonts/readexpro/ReadexPro-Regular.ttf"),
     include_bytes!("../assets/fonts/readexpro/ReadexPro-Medium.ttf"),
@@ -28,9 +31,12 @@ const READEX_PRO: [&[u8]; 4] = [
     include_bytes!("../assets/fonts/readexpro/ReadexPro-bold.ttf"),
 ];
 
-/// All fonts of the book: Readex Pro first, then the fonts embedded in Typst (Libertinus Serif
-/// as fallback for glyphs Readex Pro lacks, New Computer Modern, DejaVu Sans Mono for code).
-/// The order is fixed, so font indexes and the output are stable.
+/// All fonts of the book: Readex Pro first, then the fonts embedded in Typst
+/// ([`typst-kit`](https://crates.io/crates/typst-kit) `embedded-fonts`):
+/// [Libertinus Serif](https://github.com/alerque/libertinus) as fallback for glyphs
+/// Readex Pro lacks, [New Computer Modern](https://ctan.org/pkg/newcomputermodern), and
+/// [DejaVu Sans Mono](https://dejavu-fonts.github.io) for code. The order is fixed, so font
+/// indexes and the output are stable.
 fn book_fonts() -> impl Iterator<Item = (Font, typst::text::FontInfo)> {
     READEX_PRO
         .into_iter()
@@ -88,6 +94,10 @@ pub fn uncovered_chars(text: &str) -> Vec<char> {
     seen
 }
 
+/// An in-memory [`typst::World`] for one generated book.
+///
+/// Construct with [`HideoWorld::new`] from the virtual file map produced by
+/// [`crate::build`]; `main.typ` must be present.
 pub struct HideoWorld {
     main: FileId,
     files: FileStore<MemLoader>,

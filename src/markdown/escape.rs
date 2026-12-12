@@ -1,12 +1,14 @@
-//! Typst escaping (plan 7.5). The highest-risk module: every character that reaches the
+//! Typst escaping. The highest-risk module: every character that reaches the
 //! generated Typst passes through here.
 
-/// Where in a line a text run starts. At the start of a line (or of a content block) the
-/// characters `=`, `-`, `+`, `/` and `N.` would be read as heading, list, enum or term-list
-/// markers.
+/// Where in a line a text run starts; controls which extra characters must be escaped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Position {
+    /// Ordinary inline position: nothing needs extra escaping.
     Inline,
+    /// At the start of a line (or of a content block) the
+    /// characters `=`, `-`, `+`, `/` and `N.` would be read as heading, list, enum or term-list
+    /// markers.
     LineStart,
     /// Directly after an embedded expression such as `#strong[x]` or `#raw("x")`. Typst would
     /// read a following `.name` as a field access and `(` as a call (`#strong[x](y)` is an
@@ -18,7 +20,7 @@ pub enum Position {
 /// soft and hard breaks into separate events).
 ///
 /// Typst's own shorthands (`...`, `--`, `---`, `-?`) and smart quotes are intentionally left
-/// alone: they are what the plan wants for prose.
+/// alone: they give prose its typographic dashes, ellipses and curly quotes.
 pub fn escape_text(text: &str, position: Position) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let chars: Vec<char> = text.chars().collect();
@@ -124,7 +126,9 @@ pub fn typst_string(text: &str) -> String {
     out
 }
 
-/// Language tags are passed through only if they look like one (plan 7.5).
+/// Language tags are passed through only if they look like one: non-empty and limited to
+/// alphanumerics plus `_`, `+`, `#`, `.` and `-`, so a hostile tag cannot break out of the
+/// generated `#raw(lang: ...)` call.
 pub fn is_valid_lang_tag(tag: &str) -> bool {
     !tag.is_empty()
         && tag
@@ -228,8 +232,7 @@ mod tests {
     }
 }
 
-/// Property tests: escaped text must compile in real Typst and its text must survive
-/// (plan 7.5 "Property test", 8.3).
+/// Property tests: escaped text must compile in real Typst and its text must survive.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod property_tests {

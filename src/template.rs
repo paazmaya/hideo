@@ -1,5 +1,9 @@
-//! Generation of the virtual Typst files: `template.typ`, `main.typ` and one file per page
-//! (plan 7.2 step 9, 7.9).
+//! Generation of the virtual [Typst](https://typst.app) files: `template.typ`, `main.typ`
+//! and one file per page.
+//!
+//! The Typst sources live in `assets/`; [`template_typ`] fills the `{{TOKEN}}` placeholders
+//! from the [`Config`], and [`main_typ`]/[`page_typ`] emit the document skeleton and the
+//! per-page files (with [`SourceMap`]s back to Markdown).
 
 use crate::compile::SourceMap;
 use crate::config::{Config, capitalize};
@@ -7,13 +11,19 @@ use crate::markdown::emit::PageMarkup;
 use crate::markdown::escape::{Position, escape_text, typst_string};
 use crate::page::Page;
 
+/// The shared Typst template (`assets/template.typ`) with `{{TOKEN}}` placeholders.
 pub const TEMPLATE_SOURCE: &str = include_str!("../assets/template.typ");
+/// Arrow icon drawn after external links (`assets/arrow.svg`).
 pub const ARROW_SVG: &[u8] = include_bytes!("../assets/arrow.svg");
 
+/// A folder that first appears in the contents immediately before a page.
 #[derive(Debug, Clone)]
 pub struct FolderHeading {
+    /// Outline nesting level: 1 for a top-level folder, deeper for subfolders.
     pub level: usize,
+    /// Display title (already normalised by [`crate::config::section_title`]).
     pub title: String,
+    /// Unique Typst label key for the hidden folder heading.
     pub key: String,
 }
 
@@ -30,13 +40,14 @@ pub fn template_typ(config: &Config) -> String {
         .replace("{{PAGE_WIDTH_MM}}", &num(config.page.width_mm))
 }
 
-/// PDF title: the book title plus the tier (plan 7.10 item 2).
+/// PDF title: the book title plus the tier name.
 pub fn document_title(config: &Config, tier: &str) -> String {
     format!("{} \u{2013} {}", config.cover.title, capitalize(tier))
 }
 
 /// A page with its resolved hero image, in PDF order.
 pub struct PageEntry<'a> {
+    /// The parsed page to emit.
     pub page: &'a Page,
     /// Folder headings that first become active immediately before this page.
     pub folders: Vec<FolderHeading>,
@@ -46,6 +57,7 @@ pub struct PageEntry<'a> {
     pub number: usize,
 }
 
+/// Virtual path of the generated page file, `pages/001.typ` style.
 pub fn page_vpath(number: usize) -> String {
     format!("pages/{number:03}.typ")
 }
@@ -406,7 +418,7 @@ mod tests {
         assert!(text.contains("#heading(level: 1)[Title]"), "{text}");
     }
 
-    // ---- palette contrast (plan 7.10 item 8, Appendix B) ----------------------------------
+    // ---- palette contrast ---------------------------------------------------------------
 
     /// `#RRGGBB` as linear-light relative luminance (WCAG 2.x).
     fn luminance(hex: &str) -> f64 {
@@ -456,7 +468,7 @@ mod tests {
         let code = literal("#F3F0F8");
         let header = literal("#E9E3F6");
         let zebra = literal("#F5F3F9");
-        // (foreground, background, ratio stated in Appendix B)
+        // (foreground, background, ratio pinned by this test)
         let pairs = [
             ("body on white", ink.clone(), WHITE.to_string(), 14.92),
             (
@@ -526,7 +538,7 @@ mod tests {
             );
             assert!(
                 (ratio - stated).abs() < 0.05,
-                "{what}: computed {ratio:.2}, Appendix B says {stated}"
+                "{what}: computed {ratio:.2}, expected {stated}"
             );
         }
     }

@@ -1,4 +1,7 @@
-//! Reports: text for people, JSON for tools (plan F8, F23).
+//! Reports: text for people, JSON for tools.
+//!
+//! [`Report`] is the serialisable shape of `hideo check --format json`; the `format_*`
+//! helpers render the same data for humans on stderr/stdout.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -8,27 +11,42 @@ use serde::{Deserialize, Serialize};
 use crate::error::DiagnosticCollector;
 use crate::linkmap::{UnresolvedLink, group_unresolved};
 
+/// One diagnostic as it appears in reports (JSON and text).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ReportItem {
+    /// Stable code, e.g. `"E004"` or `"W001"`.
     pub code: String,
+    /// Source-relative page path, if the diagnostic has one.
     pub page: Option<String>,
+    /// 1-based file line, if known.
     pub line: Option<usize>,
+    /// Human-readable message.
     pub message: String,
 }
 
+/// Counts shown at the end of a run or in the JSON report.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Stats {
+    /// Number of tiers processed.
     pub tiers: usize,
+    /// Number of Markdown pages processed.
     pub pages: usize,
+    /// Number of distinct images processed.
     pub images: usize,
+    /// Number of diagrams requested/rendered.
     pub diagrams: usize,
+    /// Number of PDFs written.
     pub pdfs: usize,
 }
 
+/// The complete report: errors, warnings and statistics.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Report {
+    /// Content errors; any of these fails the run.
     pub errors: Vec<ReportItem>,
+    /// Warnings, including unresolved links as `W001`.
     pub warnings: Vec<ReportItem>,
+    /// Run statistics.
     pub stats: Stats,
 }
 
@@ -73,6 +91,7 @@ impl Report {
         }
     }
 
+    /// Pretty-printed JSON of the report (the `check --format json` output).
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("report serialises")
     }
@@ -94,6 +113,7 @@ pub fn format_error(item: &ReportItem) -> String {
     out
 }
 
+/// One warning as a single line: `warning[CODE]: page:line: message`.
 pub fn format_warning(item: &ReportItem) -> String {
     let location = match (&item.page, item.line) {
         (Some(p), Some(l)) => format!("{p}:{l}: "),
@@ -103,7 +123,7 @@ pub fn format_warning(item: &ReportItem) -> String {
     format!("warning[{}]: {location}{}\n", item.code, item.message)
 }
 
-/// Unresolved links grouped by PDF (F8).
+/// The unresolved-links summary, grouped by PDF name.
 pub fn format_unresolved(unresolved: &[UnresolvedLink]) -> String {
     let grouped: BTreeMap<_, _> = group_unresolved(unresolved);
     let mut out = String::new();
@@ -207,7 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn error_format_follows_plan_f15() {
+    fn error_format_is_stable() {
         let r = Report::new(&diag(), &[], Stats::default());
         assert_eq!(
             format_error(&r.errors[0]),

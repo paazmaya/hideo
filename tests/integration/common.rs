@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use lopdf::{Dictionary, Document, Object, ObjectId};
 
+/// Absolute path of a fixture directory under `tests/fixtures/`.
 pub fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
@@ -36,10 +37,12 @@ pub fn build_fixture(
     (out, output)
 }
 
+/// Load a generated PDF for inspection; panics with the path on failure.
 pub fn load(path: &Path) -> Document {
     Document::load(path).unwrap_or_else(|e| panic!("cannot load {}: {e}", path.display()))
 }
 
+/// Decode a PDF name object to a `String`, or `None` if `obj` is not a name.
 pub fn name_of(obj: &Object) -> Option<String> {
     obj.as_name()
         .ok()
@@ -49,10 +52,15 @@ pub fn name_of(obj: &Object) -> Option<String> {
 /// A flattened structure element.
 #[derive(Debug, Clone)]
 pub struct StructElem {
+    /// Structure type (`/H1`, `/P`, `/Figure`, ...).
     pub role: String,
+    /// The element's dictionary.
     pub dict: Dictionary,
+    /// Nesting depth below the structure root.
     pub depth: usize,
+    /// Object id used when the element is an indirect reference.
     pub id: ObjectId,
+    /// Role of the enclosing element, if any.
     pub parent_role: Option<String>,
 }
 
@@ -108,6 +116,7 @@ fn walk(
     }
 }
 
+/// Count structure elements per role.
 pub fn count_roles(elems: &[StructElem]) -> BTreeMap<String, usize> {
     let mut m = BTreeMap::new();
     for e in elems {
@@ -130,10 +139,12 @@ pub fn copy_dir(from: &Path, to: &Path) {
     }
 }
 
+/// Decoded stderr of a finished command.
 pub fn stderr(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
+/// Decoded stdout of a finished command.
 pub fn stdout(output: &std::process::Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
@@ -144,6 +155,7 @@ pub fn page_text(doc: &Document, n: u32) -> String {
         .unwrap_or_else(|e| panic!("cannot extract page {n}: {e}"))
 }
 
+/// Number of pages in the document.
 pub fn page_count(doc: &Document) -> usize {
     doc.get_pages().len()
 }
@@ -152,11 +164,15 @@ pub fn page_count(doc: &Document) -> usize {
 /// `/Artifact` sequence and how many inside tagged (non-artifact) sequences.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct TextOps {
+    /// Text-showing operators inside an `/Artifact` marked-content sequence.
     pub in_artifact: usize,
+    /// Text-showing operators inside a tagged (non-artifact) sequence.
     pub in_tagged: usize,
+    /// Text-showing operators outside any marked-content sequence.
     pub untagged: usize,
 }
 
+/// Count text-showing operators on `page` by marked-content context.
 pub fn text_ops(doc: &Document, page: u32) -> TextOps {
     let page_id = *doc.get_pages().get(&page).expect("page exists");
     let data = doc.get_page_content(page_id);

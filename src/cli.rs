@@ -1,6 +1,12 @@
+//! Command line interface: clap definitions for `hideo` and its subcommands.
+//!
+//! Parsing only happens here; behaviour lives in [`crate::app`]. The `///` comments on
+//! fields double as `--help` text.
+
 use camino::Utf8PathBuf;
 use clap::{Parser, Subcommand, ValueEnum};
 
+/// Top-level arguments shared by every subcommand.
 #[derive(Debug, Parser)]
 #[command(
     name = "hideo",
@@ -47,10 +53,12 @@ pub struct Cli {
     )]
     pub verbose: bool,
 
+    /// The subcommand to run.
     #[command(subcommand)]
     pub command: Command,
 }
 
+/// The `hideo` subcommands.
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Build PDF books from Markdown source
@@ -63,6 +71,7 @@ pub enum Command {
     Init(InitArgs),
 }
 
+/// Arguments of `hideo build`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct BuildArgs {
     /// Tier folders to build (default: all from config)
@@ -102,6 +111,7 @@ pub struct BuildArgs {
     pub jobs: Option<usize>,
 }
 
+/// Arguments of `hideo check`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct CheckArgs {
     /// Tier folders to check (default: all from config)
@@ -121,6 +131,7 @@ pub struct CheckArgs {
     pub format: ReportFormat,
 }
 
+/// Arguments of `hideo list`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct ListArgs {
     /// Tier folders to list (default: all from config)
@@ -140,6 +151,7 @@ pub struct ListArgs {
     pub format: ReportFormat,
 }
 
+/// Arguments of `hideo init`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct InitArgs {
     /// Configuration file to create
@@ -154,29 +166,43 @@ pub struct InitArgs {
 /// Diagram rendering backend; mirrors `[diagrams] backend` in `hideo.toml`.
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum DiagramBackend {
+    /// In-process WebView renderer with bundled Mermaid.js.
     Sekien,
+    /// Pure-Rust in-process renderer.
     Merman,
+    /// Pure-Rust in-process renderer (`mermaid-rs-renderer`).
     MermaidRs,
+    /// An external `mmdc`-compatible command.
     External,
+    /// Show Mermaid sources as code blocks instead of rendering.
     Off,
 }
 
+/// Minimum level of messages to display; ordered from quietest to most verbose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
 pub enum Verbosity {
+    /// Only errors.
     Error,
+    /// Errors and warnings.
     Warning,
+    /// Errors, warnings and progress information (default).
     Info,
+    /// Everything, including debug diagnostics.
     Debug,
 }
 
 impl Verbosity {
+    /// Whether this level shows messages of `level` or more severe.
     pub fn includes(self, level: Self) -> bool {
         self >= level
     }
 }
 
+/// Output format of `hideo check --format` and `hideo list --format`.
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum ReportFormat {
+    /// Human-readable text.
     Text,
+    /// Machine-readable JSON.
     Json,
 }

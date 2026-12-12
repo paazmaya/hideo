@@ -1,5 +1,5 @@
-//! Lead-in paragraphs (plan F17): a paragraph that opens with a short bold label such as
-//! `**Note.** The rest of the paragraph.`
+//! Lead-in paragraphs: a paragraph that opens with a short bold label such as
+//! `**Note.** The rest of the paragraph.` — the label is typeset with the accent colour.
 
 use pulldown_cmark::{Event, Tag, TagEnd};
 

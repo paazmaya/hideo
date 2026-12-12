@@ -1,4 +1,4 @@
-//! Visual regression (plan 8.5): render pages with `typst-render` and compare them with the
+//! Visual regression: render pages with `typst-render` and compare them with the
 //! approved PNGs in `tests/visual/`.
 //!
 //! Review a change by looking at the new PNGs, then refresh the approved ones with

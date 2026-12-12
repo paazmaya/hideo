@@ -1,4 +1,8 @@
-//! Compile, export and diagnostic mapping (plan 7.9).
+//! Compile, export and diagnostic mapping.
+//!
+//! Turns the virtual file tree produced by [`crate::build`] into a `PagedDocument` and then a
+//! PDF via the [`typst`](https://typst.app) crates (`typst`, `typst-pdf`), mapping Typst
+//! diagnostics back to Markdown pages and lines through the [`SourceMaps`] the build recorded.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -13,7 +17,9 @@ use typst_pdf::{PdfOptions, PdfStandard, PdfStandards, Timestamp};
 use crate::error::{ConfigError, ErrorCode, HideoError, Warning, WarningCode};
 use crate::world::HideoWorld;
 
-/// 2000-01-01T00:00:00Z, used when `SOURCE_DATE_EPOCH` is unset (F19).
+/// 2000-01-01T00:00:00Z, used when `SOURCE_DATE_EPOCH`
+/// ([reproducible-builds.org spec](https://reproducible-builds.org/docs/source-date-epoch/))
+/// is unset so builds stay reproducible.
 pub const DEFAULT_EPOCH: i64 = 946_684_800;
 
 /// Maps lines of one generated `.typ` file back to Markdown.
@@ -28,25 +34,39 @@ pub struct SourceMap {
 /// Source maps keyed by virtual path (`pages/001.typ`).
 pub type SourceMaps = BTreeMap<String, SourceMap>;
 
+/// PDF export settings derived from the project configuration and environment.
 #[derive(Debug, Clone)]
 pub struct PdfSettings {
+    /// Embed a tagged PDF structure tree.
     pub tagged: bool,
+    /// Validate against the [PDF/UA-1](https://pdfa.org/resource/iso-14289-pdfua/) standard
+    /// while exporting.
     pub pdf_ua: bool,
+    /// Timestamp written into the PDF (from `SOURCE_DATE_EPOCH`,
+    /// [reproducible-builds.org](https://reproducible-builds.org/docs/source-date-epoch/)).
     pub timestamp: Datetime,
+    /// Promote Typst warnings to errors.
     pub warnings_as_errors: bool,
+    /// Warning codes dropped from the report.
     pub suppressed_warnings: Vec<WarningCode>,
     /// Absolute nesting level for each generated page/folder bookmark.
     pub outline_levels: Option<Vec<usize>>,
 }
 
+/// A compiled PDF plus its page count and mapped warnings.
 #[derive(Debug)]
 pub struct CompiledPdf {
+    /// The PDF file bytes.
     pub bytes: Vec<u8>,
+    /// Number of pages in the document.
     pub pages: usize,
+    /// Non-fatal warnings produced while compiling and exporting.
     pub warnings: Vec<Warning>,
 }
 
-/// `SOURCE_DATE_EPOCH` as a Typst datetime. An invalid value is a usage error (exit 2).
+/// `SOURCE_DATE_EPOCH`
+/// ([reproducible-builds.org spec](https://reproducible-builds.org/docs/source-date-epoch/))
+/// as a Typst datetime. An invalid value is a usage error (exit 2).
 pub fn source_date(value: Option<&str>) -> Result<Datetime, ConfigError> {
     let epoch = match value {
         None => DEFAULT_EPOCH,
@@ -60,6 +80,8 @@ pub fn source_date(value: Option<&str>) -> Result<Datetime, ConfigError> {
         .ok_or_else(|| ConfigError(format!("SOURCE_DATE_EPOCH `{epoch}` is out of range")))
 }
 
+/// Convert a count of seconds since the Unix epoch to a UTC datetime; `None` when out of
+/// Typst's supported range.
 pub fn datetime_from_epoch(epoch: i64) -> Option<Datetime> {
     let days = epoch.div_euclid(86_400);
     let secs = epoch.rem_euclid(86_400);
@@ -541,7 +563,8 @@ mod tests {
         }
     }
 
-    /// The day-1 vertical slice (plan Appendix E): hard-coded Typst -> PDF -> lopdf reads it.
+    /// End-to-end check: compile a hard-coded Typst document to PDF and read it back with
+    /// [`lopdf`](https://crates.io/crates/lopdf).
     #[test]
     fn vertical_slice_compiles_and_lopdf_reads_one_page() {
         let w = world("#set document(title: \"T\")\n#set text(lang: \"en\")\nHello *world*.");

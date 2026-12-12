@@ -40,8 +40,8 @@ ignore_prefixes = ["_", "."]
 # [book] - REQUIRED table
 # ---------------------------------------------------------------------------
 [book]
-# REQUIRED. Language of the document, a BCP 47 tag such as "fi", "en", "en-GB",
-# "zh-Hans". There is deliberately no default: the language is never silently English.
+# REQUIRED. Language of the document, a BCP 47 tag (https://www.rfc-editor.org/info/bcp47)
+# such as "fi", "en", "en-GB", "zh-Hans". There is deliberately no default: the language is never silently English.
 # It is set in the PDF and drives hyphenation. A single page can override it with
 # `lang:` in its frontmatter.
 lang = "en"
@@ -138,11 +138,15 @@ cover_pattern = "images/cover_front_{tier}.png"
 # [diagrams] - Mermaid diagrams (```mermaid code blocks)
 # ---------------------------------------------------------------------------
 [diagrams]
-# How diagrams are rendered:
-#   "sekien"     - render every diagram type with sekien's bundled Mermaid.js and the OS WebView.
-#   "merman"     - render diagrams in-process with merman (pure Rust, headless).
-#   "mermaid-rs" - render diagrams in-process with mermaid-rs-renderer (pure Rust, headless).
-#   "external"   - run `command` for every diagram (`mmdc`, `mmdr`, or a compatible tool).
+# How diagrams are rendered (Mermaid sources: https://mermaid.js.org):
+#   "sekien"     - render every diagram type with sekien's bundled Mermaid.js and the OS WebView
+#                  (https://crates.io/crates/sekien).
+#   "merman"     - render diagrams in-process with merman (pure Rust, headless):
+#                  https://crates.io/crates/merman
+#   "mermaid-rs" - render diagrams in-process with mermaid-rs-renderer (pure Rust, headless):
+#                  https://crates.io/crates/mermaid-rs-renderer
+#   "external"   - run `command` for every diagram (`mmdc`, `mmdr`, or a compatible tool;
+#                  see https://github.com/mermaid-js/mermaid-cli).
 #   "off"        - do not render diagrams; a page containing one fails the build.
 # Can be overridden on the command line with `hideo build --diagrams <backend>`.
 # Linux needs WebKitGTK development libraries to build and Xvfb at runtime for `sekien`.
@@ -173,7 +177,8 @@ args = ["-i", "{input}", "-o", "{output}", "-c", "{theme}", "-e", "svg"]
 # Default: 30
 timeout_s = 30
 
-# Mermaid configuration JSON that sets fonts and colours. If a custom theme omits
+# Mermaid configuration JSON (https://mermaid.js.org/config/configuration.html) that sets
+# fonts and colours. If a custom theme omits
 # fontFamily, hideo adds "Readex Pro" at the root and under themeVariables.
 # Unset by default: the theme embedded in hideo is used, so no extra file is needed.
 # theme = "assets/mermaid-theme.json"
@@ -233,8 +238,8 @@ warnings_as_errors = false
 # Default: true
 tagged = true
 
-# Validate the PDF against PDF/UA-1. A violation fails the build and names the
-# page and line. Requires tagged = true.
+# Validate the PDF against PDF/UA-1 (https://pdfa.org/resource/iso-14289-pdfua/). A
+# violation fails the build and names the page and line. Requires tagged = true.
 # Default: true
 pdf_ua = true
 # To switch both off (not recommended):

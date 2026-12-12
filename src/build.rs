@@ -1,5 +1,5 @@
-//! The per-tier pipeline (plan 7.2): discover, parse, link, emit, images, diagrams, assemble,
-//! compile. `check` runs the same steps without images decoding, diagram rendering and Typst.
+//! The per-tier pipeline: discover, parse, link, emit, images, diagrams, assemble, compile.
+//! `check` runs the same steps without image decoding, diagram rendering and Typst.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -25,53 +25,77 @@ use crate::report::Stats;
 use crate::template::{self, FolderHeading, PageEntry};
 use crate::world;
 
+/// Options that only apply when [`Mode::Build`] is selected.
 #[derive(Debug, Clone)]
 pub struct BuildOptions {
+    /// Directory the `<tier>.pdf` files are written to.
     pub output: Utf8PathBuf,
+    /// When set, the generated Typst/SVG sources of each tier are written here for debugging.
     pub keep_typst: Option<Utf8PathBuf>,
+    /// Diagram backend override (from `--diagrams`).
     pub diagrams: DiagramBackendConfig,
+    /// The build date used for the PDF timestamp (`SOURCE_DATE_EPOCH`).
     pub today: Datetime,
 }
 
+/// What the pipeline should produce.
 #[derive(Debug, Clone)]
 pub enum Mode {
     /// Validate only: no PDF, no image decoding, no diagram rendering.
     Check,
+    /// Produce the PDF.
     Build(BuildOptions),
 }
 
+/// Everything [`run`] needs besides the parsed [`Config`].
 #[derive(Debug, Clone)]
 pub struct Options {
+    /// Source folder containing `hideo.toml` and the tier folders.
     pub source_dir: Utf8PathBuf,
     /// Selected tiers, in config order.
     pub tiers: Vec<String>,
+    /// Check or build.
     pub mode: Mode,
+    /// Verbose (`--verbose`) logging.
     pub verbose: bool,
 }
 
+/// One page of a built tier, for summaries and `hideo list`.
 #[derive(Debug, Clone)]
 pub struct PageSummary {
+    /// Source-relative page path.
     pub path: String,
+    /// Page title from the frontmatter.
     pub title: String,
 }
 
+/// What was produced for one tier.
 #[derive(Debug, Clone)]
 pub struct TierSummary {
+    /// Tier (folder) name.
     pub tier: String,
+    /// Pages of the tier in PDF order.
     pub pages: Vec<PageSummary>,
+    /// Written PDF path, if the build reached the compile step.
     pub pdf: Option<Utf8PathBuf>,
+    /// Page count of the written PDF.
     pub pdf_pages: Option<usize>,
 }
 
+/// The result of [`run`]/[`run_with_jobs`]: diagnostics plus per-tier summaries.
 #[derive(Debug, Default)]
 pub struct Outcome {
+    /// All errors and warnings collected across tiers.
     pub diagnostics: DiagnosticCollector,
+    /// Links that could not be resolved, across all tiers.
     pub unresolved: Vec<UnresolvedLink>,
+    /// Counts for the final report.
     pub stats: Stats,
+    /// Per-tier results, in build order.
     pub tiers: Vec<TierSummary>,
 }
 
-/// Run the pipeline for the selected tiers.
+/// Run the pipeline for the selected tiers on the default thread pool.
 pub fn run(config: &Config, options: &Options) -> Outcome {
     run_with_jobs(config, options, None)
 }
@@ -193,8 +217,11 @@ pub fn run_with_jobs(config: &Config, options: &Options, jobs: Option<usize>) ->
 /// debugging tools.
 #[derive(Debug)]
 pub struct Generated {
+    /// Virtual files of the tier (`main.typ`, `template.typ`, `pages/*.typ`, images, SVGs).
     pub files: BTreeMap<String, Vec<u8>>,
+    /// Line maps from generated `.typ` files back to Markdown, for diagnostics.
     pub maps: SourceMaps,
+    /// Errors and warnings collected while generating.
     pub diag: DiagnosticCollector,
 }
 
@@ -580,8 +607,9 @@ fn prepare_tier(
     }
 }
 
-/// W011: characters the embedded fonts cannot display. Without this, PDF/UA-1 validation turns
-/// them into errors at the very end of a build (and without PDF/UA they print as boxes).
+/// W011: characters the embedded fonts cannot display. Without this,
+/// [PDF/UA-1](https://pdfa.org/resource/iso-14289-pdfua/) validation turns them into errors
+/// at the very end of a build (and without PDF/UA they print as boxes).
 fn check_glyph_coverage(page: &Page, diag: &mut DiagnosticCollector) {
     let describe = |chars: &[char]| {
         let shown: String = chars.iter().take(8).collect();
@@ -673,7 +701,7 @@ fn prepare_images(
     jobs: Option<usize>,
 ) -> (Vec<Option<String>>, String, Option<String>, usize) {
     // Unique source files in a stable order, processed in parallel; results are looked up by
-    // path so the order of work never leaks into the output (F19).
+    // path so the order of work never leaks into the output.
     let mut unique: BTreeSet<Utf8PathBuf> = heroes.iter().flatten().cloned().collect();
     let cover_path = config.cover_path(tier);
     let cover_exists = cover_path.is_file();

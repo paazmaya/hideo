@@ -1,4 +1,4 @@
-//! Hero, cover and body images (plan 7.6, F11, F12).
+//! Hero, cover and body images.
 //!
 //! Pipeline: decode with limits, honour EXIF orientation, flatten alpha onto white, scale to
 //! the page width at the configured DPI (never upscale), encode JPEG. Results are cached on disk
@@ -17,13 +17,17 @@ use image::{DynamicImage, ImageDecoder, ImageReader, Limits, RgbImage};
 pub const PIPELINE_VERSION: &str = "hideo_image_pipeline_v1";
 /// Decompression-bomb guard: refuse anything larger.
 pub const MAX_DIMENSION: u32 = 20_000;
-/// Placeholder colour, `#E7E3EF` (Appendix B).
+/// Placeholder colour used when a hero or cover image is missing, `#E7E3EF`.
 pub const PLACEHOLDER_RGB: [u8; 3] = [0xE7, 0xE3, 0xEF];
 
+/// Image processing parameters derived from the [`crate::config::Config`].
 #[derive(Debug, Clone)]
 pub struct ImageSettings {
+    /// Page width in millimetres; images are scaled to this width at `dpi`.
     pub page_width_mm: f64,
+    /// Output resolution in dots per inch.
     pub dpi: u32,
+    /// JPEG quality, 1-100.
     pub jpeg_quality: u8,
 }
 
@@ -39,23 +43,32 @@ impl ImageSettings {
 pub struct ProcessedImage {
     /// Virtual path, `images/<hash>.jpg`.
     pub vpath: String,
+    /// JPEG-encoded image bytes, shared between cache users.
     pub bytes: Arc<Vec<u8>>,
+    /// Width of the encoded image in pixels.
     pub width: u32,
+    /// Height of the encoded image in pixels.
     pub height: u32,
 }
 
+/// Why an image could not be read or decoded.
 #[derive(Debug, thiserror::Error)]
 pub enum ImageError {
+    /// The file could not be opened or read.
     #[error("cannot read {path}: {source}")]
     Read {
+        /// Path that failed.
         path: String,
+        /// Underlying I/O error.
         source: std::io::Error,
     },
+    /// The bytes are not a supported or decodable image.
     #[error("cannot decode image: {0}")]
     Decode(String),
 }
 
-/// Cache key: `blake3(file bytes || settings || pipeline version)`.
+/// Cache key: [`blake3`](https://github.com/BLAKE3-team/BLAKE3) of
+/// `file bytes || settings || pipeline version`.
 pub fn cache_key(bytes: &[u8], settings: &ImageSettings) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(bytes);
@@ -83,6 +96,8 @@ pub fn process_file(
     process_bytes(&bytes, settings, cache_dir)
 }
 
+/// Process in-memory image `bytes` with `settings`, using `cache_dir` (if given) as
+/// `<cache_dir>/images/<hash>.jpg`. See [`process_file`] for the on-disk variant.
 pub fn process_bytes(
     bytes: &[u8],
     settings: &ImageSettings,

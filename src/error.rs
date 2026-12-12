@@ -1,7 +1,7 @@
 //! Error and warning types.
 //!
 //! Every diagnostic carries a stable code, an optional page and an optional line so that
-//! `hideo check --format json` and the tests can assert on them (plan section 4.1, F23).
+//! `hideo check --format json` and the tests can assert on them.
 
 use std::fmt;
 
@@ -12,13 +12,18 @@ use thiserror::Error;
 #[derive(Debug, Clone, Error)]
 #[error("{}", self.render())]
 pub struct HideoError {
+    /// Stable error code (`E001`..=`E007`).
     pub code: ErrorCode,
+    /// Source-relative page path (`required/01_intro.md`) the error belongs to, if any.
     pub page: Option<String>,
+    /// 1-based file line within `page`, if known.
     pub line: Option<usize>,
+    /// Human-readable description; may contain `\n` for continuation lines.
     pub message: String,
 }
 
 impl HideoError {
+    /// An error with only a code and message; attach page/line with the `with_*` builders.
     pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -28,16 +33,19 @@ impl HideoError {
         }
     }
 
+    /// Record the page the error belongs to.
     pub fn with_page(mut self, page: impl Into<String>) -> Self {
         self.page = Some(page.into());
         self
     }
 
+    /// Record the 1-based file line of the error.
     pub fn with_line(mut self, line: usize) -> Self {
         self.line = Some(line);
         self
     }
 
+    /// Record both page and line at once.
     pub fn with_location(self, page: impl Into<String>, line: usize) -> Self {
         self.with_page(page).with_line(line)
     }
@@ -52,6 +60,7 @@ impl HideoError {
     }
 }
 
+/// Stable codes for content errors; `Display` renders the variant name (`E001` etc.).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ErrorCode {
     /// Frontmatter, unreadable page, non-UTF-8 path.
@@ -64,7 +73,7 @@ pub enum ErrorCode {
     E004,
     /// Typst compile error or parser panic.
     E005,
-    /// PDF/UA validation failure.
+    /// [PDF/UA](https://pdfa.org/resource/iso-14289-pdfua/) validation failure.
     E006,
     /// Configuration.
     E007,
@@ -79,13 +88,18 @@ impl fmt::Display for ErrorCode {
 /// A warning: the PDF is still produced, but the author should look.
 #[derive(Debug, Clone)]
 pub struct Warning {
+    /// Stable warning code (`W001`..=`W011`).
     pub code: WarningCode,
+    /// Source-relative page path the warning belongs to, if any.
     pub page: Option<String>,
+    /// 1-based file line within `page`, if known.
     pub line: Option<usize>,
+    /// Human-readable description.
     pub message: String,
 }
 
 impl Warning {
+    /// A warning with only a code and message; attach page/line with the `with_*` builders.
     pub fn new(code: WarningCode, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -95,16 +109,19 @@ impl Warning {
         }
     }
 
+    /// Record the page the warning belongs to.
     pub fn with_page(mut self, page: impl Into<String>) -> Self {
         self.page = Some(page.into());
         self
     }
 
+    /// Record the 1-based file line of the warning.
     pub fn with_line(mut self, line: usize) -> Self {
         self.line = Some(line);
         self
     }
 
+    /// Record both page and line at once.
     pub fn with_location(self, page: impl Into<String>, line: usize) -> Self {
         self.with_page(page).with_line(line)
     }
@@ -122,6 +139,7 @@ impl fmt::Display for Warning {
     }
 }
 
+/// Stable codes for warnings; serialised by name in JSON reports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 pub enum WarningCode {
     /// Unresolved link.
@@ -165,29 +183,35 @@ fn location(page: &Option<String>, line: Option<usize>) -> String {
 /// Collects errors and warnings across the pipeline.
 #[derive(Debug, Default, Clone)]
 pub struct DiagnosticCollector {
+    /// All content errors collected so far.
     pub errors: Vec<HideoError>,
+    /// All warnings collected so far.
     pub warnings: Vec<Warning>,
 }
 
 impl DiagnosticCollector {
+    /// Record an error.
     pub fn add_error(&mut self, error: HideoError) {
         self.errors.push(error);
     }
 
+    /// Record a warning.
     pub fn add_warning(&mut self, warning: Warning) {
         self.warnings.push(warning);
     }
 
+    /// Merge another collector's diagnostics into this one.
     pub fn extend(&mut self, other: DiagnosticCollector) {
         self.errors.extend(other.errors);
         self.warnings.extend(other.warnings);
     }
 
+    /// Whether at least one error was recorded.
     pub fn has_errors(&self) -> bool {
         !self.errors.is_empty()
     }
 
-    /// Sort by page, line, code so that output does not depend on thread timing (F19).
+    /// Sort by page, line, code so that output does not depend on thread timing.
     pub fn sort(&mut self) {
         self.errors.sort_by(|a, b| {
             (&a.page, a.line, a.code, &a.message).cmp(&(&b.page, b.line, b.code, &b.message))
@@ -198,7 +222,7 @@ impl DiagnosticCollector {
     }
 }
 
-/// A usage or configuration problem: process exit code 2 (plan 7.3).
+/// A usage or configuration problem: reported to the user and exits with code 2.
 #[derive(Debug, Error)]
 #[error("{0}")]
 pub struct ConfigError(pub String);

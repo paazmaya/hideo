@@ -1,4 +1,5 @@
-//! Mermaid rendering through sekien's native WebView and bundled Mermaid.js.
+//! Mermaid rendering through [sekien](https://crates.io/crates/sekien)'s native WebView and
+//! bundled [Mermaid.js](https://mermaid.js.org).
 
 use super::{DiagramError, DiagramRenderer, Theme};
 use sekien::RenderOutcome;
@@ -8,6 +9,7 @@ use sekien::RenderOutcome;
 pub struct SekienRenderer;
 
 impl SekienRenderer {
+    /// Create a renderer; it holds no state and can be shared.
     pub fn new() -> Self {
         Self
     }

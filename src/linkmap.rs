@@ -1,6 +1,7 @@
-//! Labels, link resolution and the unresolved-link report (plan F5-F8).
+//! Labels, link resolution and the unresolved-link report.
 //!
-//! Typst labels are global to a document, so every label is qualified by the page key:
+//! [Typst](https://typst.app/docs/reference/model/label/) labels are global to a document, so
+//! every label is qualified by the page key:
 //! the page itself is `<page_key>` and a heading is `<page_key--heading_id>`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -15,24 +16,41 @@ use crate::page::{Page, slugify};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolved {
     /// Another page (or heading) of the same PDF: a Typst label without the angle brackets.
-    Internal { label: String },
-    /// Leaves the PDF to the web or a mail client. `arrow` is false for `mailto:`.
-    External { url: String, arrow: bool },
+    Internal {
+        /// Typst label to link to, e.g. `req-01-intro--setup`.
+        label: String,
+    },
+    /// Leaves the PDF to the web or a mail client.
+    External {
+        /// The URL to link to.
+        url: String,
+        /// Whether to draw the external-link arrow (false for `mailto:`).
+        arrow: bool,
+    },
     /// A file or directory next to the sources: kept as an ordinary link to the path.
-    File { path: String },
+    File {
+        /// The link target as written in the Markdown.
+        path: String,
+    },
     /// Could not be linked; rendered as plain text. The reason is in the report.
     Unresolved,
 }
 
+/// Why a link could not be resolved; shown in the unresolved-links report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum UnresolvedKind {
+    /// The target `.md` file does not exist in any tier.
     MissingPage,
+    /// The target page exists but has no heading with that id.
     MissingAnchor,
+    /// The target belongs to a different tier, i.e. a different PDF.
     OutsidePdf,
+    /// A non-Markdown file or directory that does not exist on disk.
     MissingFile,
 }
 
 impl UnresolvedKind {
+    /// Short human-readable reason used in reports.
     pub fn describe(self) -> &'static str {
         match self {
             Self::MissingPage => "page not found",
@@ -43,13 +61,18 @@ impl UnresolvedKind {
     }
 }
 
+/// A link that could not be turned into a PDF link; rendered as plain text instead.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct UnresolvedLink {
     /// Tier, i.e. the PDF the link is in.
     pub pdf: String,
+    /// Source-relative path of the page containing the link.
     pub page: String,
+    /// 1-based file line of the link.
     pub line: usize,
+    /// The link target as written in the Markdown.
     pub target: String,
+    /// Why it could not be resolved.
     pub kind: UnresolvedKind,
 }
 
@@ -65,11 +88,18 @@ pub struct LinkMap {
     headings: HashMap<String, HashSet<String>>,
     /// Pages of all other tiers, to recognise links that leave the PDF.
     other_tier_pages: HashSet<String>,
+    /// Links that could not be resolved, in resolution order.
     pub unresolved: Vec<UnresolvedLink>,
+    /// Non-fatal link warnings (e.g. case mismatches), in resolution order.
     pub warnings: Vec<Warning>,
 }
 
 impl LinkMap {
+    /// Build the link map for one tier.
+    ///
+    /// `pages` are this tier's parsed pages, `other_tier_pages` the source-relative paths of
+    /// every page in the other tiers (so links into them can be reported as `OutsidePdf`),
+    /// and `source_dir` the folder non-Markdown file links are checked against.
     pub fn new(
         tier: &str,
         pages: &[Page],
@@ -288,7 +318,7 @@ pub fn normalize_lexically(base_dir: &str, relative: &str) -> String {
     parts.join("/")
 }
 
-/// Unresolved links grouped by PDF and sorted (F8).
+/// Unresolved links grouped by PDF name and sorted for a stable report.
 pub fn group_unresolved(links: &[UnresolvedLink]) -> BTreeMap<String, Vec<UnresolvedLink>> {
     let mut grouped: BTreeMap<String, Vec<UnresolvedLink>> = BTreeMap::new();
     for l in links {

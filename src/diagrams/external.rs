@@ -1,4 +1,6 @@
-//! External diagram backend: runs an `mmdc`-compatible command.
+//! External diagram backend: runs an `mmdc`-compatible command such as
+//! [mermaid-cli](https://github.com/mermaid-js/mermaid-cli) or
+//! [`mmdr`](https://github.com/1jehuang/mermaid-rs-renderer).
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -8,13 +10,24 @@ use wait_timeout::ChildExt;
 
 use super::{DiagramError, DiagramRenderer, Theme};
 
+/// Renders diagrams by spawning an `mmdc`-compatible external command
+/// (e.g. [mermaid-cli](https://github.com/mermaid-js/mermaid-cli)).
+///
+/// Each invocation writes the Mermaid source, the theme JSON and the SVG output to files in a
+/// temporary directory, then runs the configured command. `{input}`, `{output}` and `{theme}`
+/// placeholders in `args` are substituted per diagram. The command is killed after `timeout`.
 pub struct ExternalRenderer {
+    /// Program to spawn (resolved via `PATH`; `name.cmd` is tried on Windows when `name.exe`
+    /// is not found).
     pub command: String,
+    /// Command-line arguments; may contain the `{input}`/`{output}`/`{theme}` placeholders.
     pub args: Vec<String>,
+    /// Maximum time one diagram may take before the child is killed.
     pub timeout: Duration,
 }
 
 impl ExternalRenderer {
+    /// Build a renderer from a program name, arguments and a timeout in seconds.
     pub fn new(command: &str, args: &[String], timeout_s: u64) -> Self {
         Self {
             command: command.to_string(),

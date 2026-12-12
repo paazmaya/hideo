@@ -1,6 +1,12 @@
+//! YAML frontmatter of a Markdown page: the `---` fenced block at the top of each file.
+//!
+//! [`parse`] splits a page into [`Frontmatter`] and body; [`Frontmatter::validate`] checks
+//! the required keys. `title` and `hero` are mandatory on every page.
+
 use crate::error::{ErrorCode, HideoError};
 use serde::Deserialize;
 
+/// The frontmatter fields of one page, deserialised from YAML.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Frontmatter {
     /// Required page title, shown in the contents and used as the PDF page title.
@@ -21,9 +27,12 @@ pub struct Frontmatter {
     pub body_line_offset: usize,
 }
 
+/// A frontmatter that cannot be parsed: the message plus the file line it starts at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrontmatterError {
+    /// What was wrong with the block.
     pub message: String,
+    /// 1-based file line the error is reported at (always the opening `---`).
     pub line: usize,
 }
 
@@ -36,7 +45,7 @@ impl std::fmt::Display for FrontmatterError {
 impl std::error::Error for FrontmatterError {}
 
 impl Frontmatter {
-    /// `title` and `hero` are required (F4). Returns one error per missing key.
+    /// Check the required keys (`title` and `hero`). Returns one error per missing key.
     pub fn validate(&self, page: &str) -> Vec<HideoError> {
         let mut errors = Vec::new();
         for (key, value) in [("title", &self.title), ("hero", &self.hero)] {

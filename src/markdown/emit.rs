@@ -1,7 +1,7 @@
-//! Markdown events to Typst markup (plan 7.5, F9).
+//! Markdown events to [Typst](https://typst.app) markup.
 //!
 //! The output is a list of [`Line`]s, each remembering the Markdown line it came from, so the
-//! line map for diagnostics (7.9) falls out for free. Inline content is rendered with Typst
+//! line map for diagnostics falls out for free. Inline content is rendered with Typst
 //! function calls (`#strong[..]`, `#emph[..]`, `#link(..)[..]`) rather than `*`/`_` markup,
 //! because Typst does not honour intra-word delimiters the way Markdown does.
 
@@ -21,7 +21,9 @@ use crate::page::Page;
 /// One line of generated Typst and the Markdown file line that produced it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
+    /// The generated Typst source of this line.
     pub text: String,
+    /// 1-based Markdown file line this Typst line came from.
     pub md_line: usize,
 }
 
@@ -57,6 +59,7 @@ impl AssetSink for NoAssets {
     }
 }
 
+/// The emitted Typst of one page plus its line map back to Markdown.
 #[derive(Debug, Clone)]
 pub struct PageMarkup {
     /// Generated Typst for the page body.
@@ -65,9 +68,12 @@ pub struct PageMarkup {
     pub line_map: Vec<u32>,
 }
 
+/// Result of [`emit_page`]: the page markup and the diagnostics collected while emitting.
 #[derive(Debug)]
 pub struct Emitted {
+    /// Generated Typst source and its line map.
     pub markup: PageMarkup,
+    /// Errors and warnings produced while emitting this page.
     pub diag: DiagnosticCollector,
 }
 
@@ -523,7 +529,7 @@ impl<'a, 'l> Emitter<'a, 'l> {
         }
 
         // Raw text goes into a string literal: nothing in it can be read as markup, and no
-        // delimiter can be forged by the content (plan 7.5 "design B", used for code).
+        // delimiter can be forged by the content.
         let lang_arg = if lang.is_empty() {
             String::new()
         } else if is_valid_lang_tag(lang) {
@@ -669,7 +675,7 @@ impl<'a, 'l> Emitter<'a, 'l> {
             rows,
         };
         let (width, height) = self.text_area_pt;
-        let mut layout = tables::plan(&data, width);
+        let mut layout = tables::choose_layout(&data, width);
         tables::mark_tall_rows(&mut layout, &data, width, height);
         if layout.overflow {
             self.warn(
@@ -1044,7 +1050,7 @@ fn indent_item(marker: &str, content: Vec<Line>, line: usize) -> Vec<Line> {
 }
 
 /// Alt text for a diagram: the quoted string after the fence language, else Mermaid's
-/// `accTitle`/`accDescr` lines (plan 7.10 item 3).
+/// `accTitle`/`accDescr` accessibility lines inside the source.
 fn diagram_alt(info_rest: &str, source: &str) -> Option<String> {
     let rest = info_rest.trim();
     if rest.len() >= 2 && rest.starts_with('"') && rest.ends_with('"') {
@@ -1411,8 +1417,9 @@ mod tests {
         assert_eq!(line_of("- b"), 6);
     }
 
-    /// Every construct of the profile in one document, as a reviewed snapshot (plan test
-    /// level 2). Review changes with `cargo insta review` or `INSTA_UPDATE=always`.
+    /// Every construct of the profile in one document, as a reviewed snapshot.
+    /// Review changes with `cargo insta review` or `INSTA_UPDATE=always`
+    /// ([insta docs](https://insta.rs/docs/quickstart/)).
     #[test]
     fn test_markdown_profile_all_constructs() {
         let md = "# Title {#top}
@@ -1735,7 +1742,7 @@ Inline <b>html</b> is dropped with a warning.
         let _ = emitter.blocks(Some(TagEnd::Item));
     }
 
-    // ---- property: link destinations never produce uncompilable Typst (plan 8.3) ---------
+    // ---- property: link destinations never produce uncompilable Typst --------------------
 
     mod link_property {
         use super::*;

@@ -1,4 +1,4 @@
-//! In-process `mermaid-rs-renderer` diagram backend (plan 7.7, M7).
+//! In-process [`mermaid-rs-renderer`](https://crates.io/crates/mermaid-rs-renderer) diagram backend.
 //!
 //! Uses `mermaid-rs-renderer` (pure Rust, no Node or Chromium). The same Mermaid-style JSON
 //! theme as the external backend is loaded through the crate's own config loader, which only
@@ -15,6 +15,7 @@ use super::{DiagramError, DiagramRenderer, Theme};
 pub struct MermaidRsRenderer;
 
 impl MermaidRsRenderer {
+    /// Create a renderer; it holds no state and can be shared.
     pub fn new() -> Self {
         Self
     }
@@ -179,7 +180,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn m7_gate_report() {
+    fn sample_gate_report() {
         // Not an assertion about quality: it records, per diagram type, whether the mermaid-rs
         // backend renders and satisfies the post-conditions.
         let renderer = MermaidRsRenderer::new();
@@ -195,10 +196,10 @@ pub(crate) mod tests {
                 });
             match outcome {
                 Ok((len, fonts)) => eprintln!(
-                    "M7 {name:14} OK   {len} bytes, font problems: {}",
+                    "mermaid-rs {name:9} OK   {len} bytes, font problems: {}",
                     fonts.len()
                 ),
-                Err(e) => eprintln!("M7 {name:14} FAIL {e}"),
+                Err(e) => eprintln!("mermaid-rs {name:9} FAIL {e}"),
             }
         }
     }

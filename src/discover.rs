@@ -1,4 +1,8 @@
-//! Page discovery and ordering (plan F1-F3, 7.2 step 1).
+//! Page discovery and ordering.
+//!
+//! Walks each tier folder for `*.md` files (skipping `ignore_prefixes`), reads them,
+//! parses the frontmatter and sorts them in natural, case-insensitive path order — the
+//! order pages appear in the PDF.
 
 use std::cmp::Ordering;
 use std::path::Path;
@@ -14,19 +18,25 @@ use crate::frontmatter::{self, Frontmatter};
 /// A Markdown page read from disk, frontmatter already split off.
 #[derive(Debug, Clone)]
 pub struct SourcePage {
+    /// Tier (folder) name this page belongs to.
     pub tier: String,
     /// Path relative to the source folder with forward slashes, e.g. `required/01_intro.md`.
     /// This is the name used in diagnostics.
     pub rel_path: String,
     /// Absolute or CWD-relative path on disk.
     pub abs_path: Utf8PathBuf,
+    /// Parsed frontmatter block.
     pub frontmatter: Frontmatter,
+    /// Markdown body after the frontmatter fences.
     pub body: String,
 }
 
+/// All discovered pages of one tier, in PDF order.
 #[derive(Debug, Clone)]
 pub struct TierSources {
+    /// Tier (folder) name.
     pub tier: String,
+    /// The tier's pages, sorted by [`compare_paths`].
     pub pages: Vec<SourcePage>,
 }
 
@@ -75,7 +85,11 @@ fn is_ignored(rel: &str, prefixes: &[String]) -> bool {
     })
 }
 
-/// Discover pages of all tiers named in `tiers`.
+/// Discover the Markdown pages of every tier in `tiers` under `source_dir`.
+///
+/// Returns the tiers that have at least one valid page plus a [`DiagnosticCollector`] with
+/// everything that went wrong (unreadable files, bad frontmatter, missing tiers). Tiers are
+/// processed in the order given; pages are sorted by [`compare_paths`].
 pub fn discover(
     config: &Config,
     tiers: &[String],
