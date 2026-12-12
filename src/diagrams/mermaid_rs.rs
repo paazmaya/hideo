@@ -127,10 +127,9 @@ pub(crate) mod tests {
 
     #[test]
     fn normalise_theme_leaves_non_object_theme_variables_alone() {
-        let out: serde_json::Value = serde_json::from_str(&normalise_theme(
-            r#"{"themeVariables":42,"note":"10px"}"#,
-        ))
-        .unwrap();
+        let out: serde_json::Value =
+            serde_json::from_str(&normalise_theme(r#"{"themeVariables":42,"note":"10px"}"#))
+                .unwrap();
         assert_eq!(out["themeVariables"], 42);
         assert_eq!(out["note"], "10px");
     }

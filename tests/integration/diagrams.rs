@@ -273,7 +273,7 @@ fn test_check_does_not_run_the_backend() {
     assert_eq!(calls(&f), 0);
 }
 
-fn real_mmdc_available() -> bool {
+pub(crate) fn real_mmdc_available() -> bool {
     let command = if cfg!(windows) { "mmdc.cmd" } else { "mmdc" };
     std::process::Command::new(command)
         .arg("--version")
@@ -333,7 +333,10 @@ fn test_real_merman_and_mermaid_rs_outputs_pass_the_post_conditions() {
         let config = std::fs::read_to_string(&config_path).unwrap();
         std::fs::write(
             config_path,
-            config.replace("backend = \"external\"", &format!("backend = \"{backend}\"")),
+            config.replace(
+                "backend = \"external\"",
+                &format!("backend = \"{backend}\""),
+            ),
         )
         .unwrap();
         if backend == "merman" {
