@@ -453,6 +453,7 @@ pub fn render_all(
             .and_then(|p| std::fs::read_to_string(p).ok())
             .and_then(|svg| check_svg(&svg).ok().map(|fonts| (svg, fonts)));
         if let Some((svg, fonts)) = cached {
+            log::debug!("diagram {vpath}: cache hit");
             out.rendered += 1;
             record_success(&mut out, vpath, svg, fonts, occurrences);
             continue;
@@ -497,6 +498,11 @@ pub fn render_all(
         });
         match result {
             Ok((svg, fonts)) => {
+                log::debug!(
+                    "diagram {vpath}: rendered {} bytes via {}",
+                    svg.len(),
+                    renderer.name()
+                );
                 out.rendered += 1;
                 record_success(&mut out, vpath, svg, fonts, occurrences);
             }

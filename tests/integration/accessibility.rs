@@ -716,3 +716,114 @@ fn test_table_row_taller_than_a_page_splits_without_losing_text() {
         "the row after the huge one is present"
     );
 }
+
+#[test]
+fn test_table_various_sizes_and_subpage_rows_stay_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    copy_dir(&fixture("minimal"), dir.path());
+
+    // Build rows that are ~55-65% of a page (~350 words each) so consecutive rows must land on
+    // separate pages without splitting mid-row.
+    let make_row = |tag: &str, count: usize| -> String {
+        (1..=count)
+            .map(|i| format!("{tag}w{i}"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let row_a = make_row("ra", 360);
+    let row_b = make_row("rb", 360);
+
+    let body = format!(
+        "---\ntitle: \"Various tables\"\nhero: \"images/hero.png\"\n---\n\n\
+        # Various tables\n\n\
+        | Single |\n| --- |\n| one cell |\n\n\
+        | C1 | C2 | C3 | C4 | C5 | C6 |\n| --- | :---: | ---: | --- | --- | --- |\n| a | b | c | d | e | f |\n\n\
+        | Key | Details |\n| --- | --- |\n| first | {row_a} |\n| second | {row_b} |\n| tail | done |\n"
+    );
+    std::fs::write(dir.path().join("required/01_intro.md"), body).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let r = hideo()
+        .args(["build", "-q", "--input"])
+        .arg(dir.path())
+        .arg("--output")
+        .arg(out.path())
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "{}", stderr(&r));
+
+    let doc = load(&out.path().join("required.pdf"));
+    let pages = page_count(&doc) as u32;
+    let mut ra_pages = std::collections::BTreeSet::new();
+    let mut rb_pages = std::collections::BTreeSet::new();
+    let mut found_ra = std::collections::BTreeSet::new();
+    let mut found_rb = std::collections::BTreeSet::new();
+    for n in 1..=pages {
+        for word in page_text(&doc, n).split_whitespace() {
+            if word.starts_with("raw") {
+                ra_pages.insert(n);
+                found_ra.insert(word.to_string());
+            } else if word.starts_with("rbw") {
+                rb_pages.insert(n);
+                found_rb.insert(word.to_string());
+            }
+        }
+    }
+    assert_eq!(found_ra.len(), 360, "no words lost in row A");
+    assert_eq!(found_rb.len(), 360, "no words lost in row B");
+    assert_eq!(
+        ra_pages.len(),
+        1,
+        "sub-page row A should stay on one page, got {ra_pages:?}"
+    );
+    assert_eq!(
+        rb_pages.len(),
+        1,
+        "sub-page row B should stay on one page, got {rb_pages:?}"
+    );
+}
+
+#[test]
+fn test_table_tall_header_with_subpage_row_does_not_lose_text() {
+    let dir = tempfile::tempdir().unwrap();
+    copy_dir(&fixture("minimal"), dir.path());
+
+    // Tall repeating header (~55% of page) + ~55% page body row: neither alone exceeds 70%,
+    // yet together they exceed one page so the body row must split without clipping.
+    let header_note = (1..=360)
+        .map(|i| format!("hdr{i}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let row_words = (1..=360)
+        .map(|i| format!("cell{i}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let body = format!(
+        "---\ntitle: \"Tall header table\"\nhero: \"images/hero.png\"\n---\n\n\
+        # Tall header\n\n\
+        | Col | {header_note} |\n| --- | --- |\n| item | {row_words} |\n| end | final |\n"
+    );
+    std::fs::write(dir.path().join("required/01_intro.md"), body).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let r = hideo()
+        .args(["build", "-q", "--input"])
+        .arg(dir.path())
+        .arg("--output")
+        .arg(out.path())
+        .output()
+        .unwrap();
+    assert!(r.status.success(), "{}", stderr(&r));
+
+    let doc = load(&out.path().join("required.pdf"));
+    let text: String = (1..=page_count(&doc) as u32)
+        .map(|n| page_text(&doc, n))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let words: std::collections::BTreeSet<&str> = text.split_whitespace().collect();
+    for i in 1..=360 {
+        assert!(
+            words.contains(format!("cell{i}").as_str()),
+            "cell{i} was lost"
+        );
+    }
+    assert!(words.contains("final"), "trailing row is present");
+}

@@ -4,6 +4,7 @@
 
 [![Semaphore CI status](https://paazmaya.semaphoreci.com/badges/hideo/branches/main.svg)](https://paazmaya.semaphoreci.com/projects/hideo)
 [![Appveyor CI status](https://ci.appveyor.com/api/projects/status/ix6ou9ex448eubq1/branch/main?svg=true)](https://ci.appveyor.com/project/paazmaya/hideo/branch/main)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=paazmaya_hideo&metric=coverage)](https://sonarcloud.io/summary/new_code?id=paazmaya_hideo)
 
 `hideo` turns a folder of Markdown pages and images into one PDF book per _tier_
 (a tier is a folder such as `required`, `additional`, `bonus`). It is a single binary: the
@@ -18,8 +19,6 @@ against [PDF/UA-1](https://pdfa.org/resource/iso-14289-pdfua/)** on every build.
 the same sources are byte-identical.
 
 The resulting PDF can then be tested for example with [PAC](https://pac.pdf-accessibility.org/en), that has been very helpful in making `hideo` to produce fully accessible PDF documents.
-
-What is still to do is listed in [PLAN.md](PLAN.md).
 
 ## Install
 
@@ -109,17 +108,17 @@ The configuration is a [TOML](https://toml.io) file. Pages are ordered by file p
 Useful `build` flags: `--diagrams sekien|native|external|off`,
 `--diagram-command COMMAND` (override `diagrams.command` for the external backend),
 `--keep-typst DIR` (write the generated Typst for debugging), `--deny-unresolved` (exit 1 if an
-internal link does not resolve), `--jobs N` (`N` must be at least 1), `-q` (no warnings), and
-`-v` (debug verbosity). Run `hideo <command> --help` for defaults and all allowed values.
+internal link does not resolve), and `--jobs N` (`N` must be at least 1). Run
+`hideo <command> --help` for defaults and all allowed values.
 
 Build mode is fail-fast: rendering or compilation stops at the first error, and subsequent
 warnings and unresolved-link summaries are omitted. `check` mode still collects all diagnostics.
 
-`--verbosity error|warning|info|debug` controls human-readable output for all commands. Each level
-includes more severe messages: `error` prints only errors, `warning` adds warnings, `info` also
-prints normal command output (the default), and `debug` adds build timing and statistics. JSON
-output remains complete for machine consumers. The legacy `-q` and `-v` flags are aliases for the
-`error` and `debug` levels.
+`--verbosity error|warning|info|debug` (or global `-q` / `-v` aliases for `error` and `debug`)
+controls human-readable output for all commands. Each level includes more severe messages:
+`error` prints only errors, `warning` adds warnings, `info` also prints normal command output (the
+default), and `debug` adds step-by-step logs and build timing/statistics to `stderr`. JSON output
+remains complete for machine consumers.
 
 **Exit codes:** `0` success, `1` content or build error (a Markdown mistake names the page and
 line), `2` usage or configuration error.
@@ -208,7 +207,7 @@ skipped heading levels, empty table headers, non-descriptive link text and diagr
 Typst's validation is structural: it does not judge whether alt text is useful, whether the
 reading order makes sense, or colour contrast (the palette is tested separately). It is not a
 certification. The output of the test fixtures also passes [veraPDF](https://verapdf.org)
-(`--flavour ua1`); a screen reader pass is still open, see PLAN.md.
+(`--flavour ua1`), though a manual screen-reader pass is still recommended for real books.
 
 Characters that the embedded fonts do not cover (for example Japanese) cannot be displayed;
 the build reports them as errors, and `check` warns first.

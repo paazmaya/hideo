@@ -14,6 +14,7 @@ pub mod frontmatter;
 pub mod images;
 pub mod init;
 pub mod linkmap;
+pub mod logger;
 pub mod markdown;
 pub mod page;
 pub mod report;

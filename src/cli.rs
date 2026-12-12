@@ -20,8 +20,32 @@ ENVIRONMENT:
 )]
 pub struct Cli {
     /// Minimum message level to display
-    #[arg(long, value_name = "LEVEL", value_enum, global = true)]
+    #[arg(
+        long,
+        value_name = "LEVEL",
+        value_enum,
+        global = true,
+        conflicts_with_all = ["quiet", "verbose"]
+    )]
     pub verbosity: Option<Verbosity>,
+
+    /// Suppress warnings (equivalent to --verbosity error)
+    #[arg(
+        short,
+        long,
+        global = true,
+        conflicts_with_all = ["verbose", "verbosity"]
+    )]
+    pub quiet: bool,
+
+    /// Verbose logging (equivalent to --verbosity debug)
+    #[arg(
+        short,
+        long,
+        global = true,
+        conflicts_with_all = ["quiet", "verbosity"]
+    )]
+    pub verbose: bool,
 
     #[command(subcommand)]
     pub command: Command,
@@ -76,14 +100,6 @@ pub struct BuildArgs {
     /// Worker threads; must be at least 1 (default: logical cores)
     #[arg(long, value_name = "N")]
     pub jobs: Option<usize>,
-
-    /// Suppress warnings
-    #[arg(short, long, conflicts_with = "verbose")]
-    pub quiet: bool,
-
-    /// Verbose logging (equivalent to --verbosity debug)
-    #[arg(short, long, conflicts_with = "quiet")]
-    pub verbose: bool,
 }
 
 #[derive(Debug, Clone, clap::Args)]

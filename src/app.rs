@@ -23,8 +23,19 @@ pub const EXIT_OK: u8 = 0;
 pub const EXIT_CONTENT: u8 = 1;
 pub const EXIT_USAGE: u8 = 2;
 
+fn resolve_verbosity(cli: &Cli) -> Verbosity {
+    if cli.quiet {
+        Verbosity::Error
+    } else if cli.verbose {
+        Verbosity::Debug
+    } else {
+        cli.verbosity.unwrap_or(Verbosity::Info)
+    }
+}
+
 pub fn run(cli: Cli) -> ExitCode {
-    let verbosity = cli.verbosity.unwrap_or(Verbosity::Info);
+    let verbosity = resolve_verbosity(&cli);
+    crate::logger::init(verbosity);
     let result = match cli.command {
         Command::Build(args) => build_command(args, verbosity),
         Command::Check(args) => check_command(args, verbosity),
@@ -88,6 +99,11 @@ fn backend_from_cli(config: &Config, flag: Option<DiagramBackend>) -> DiagramBac
 }
 
 fn init_command(args: InitArgs, verbosity: Verbosity) -> Result<u8, ConfigError> {
+    log::debug!(
+        "init: writing reference config to {} (force={})",
+        args.output,
+        args.force
+    );
     crate::init::write(&args.output, args.force)?;
     if verbosity.includes(Verbosity::Info) {
         println!("created {}", args.output);
@@ -95,34 +111,32 @@ fn init_command(args: InitArgs, verbosity: Verbosity) -> Result<u8, ConfigError>
     Ok(EXIT_OK)
 }
 
-fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, ConfigError> {
-    let verbosity = if args.quiet {
-        Verbosity::Error
-    } else if args.verbose {
-        Verbosity::Debug
-    } else {
-        cli_verbosity
-    };
+fn build_command(args: BuildArgs, verbosity: Verbosity) -> Result<u8, ConfigError> {
     let config = load_config(&args.input, &args.config, args.diagram_command.as_deref())?;
     let tiers = select_tiers(&config, &args.tiers)?;
     let today = compile::source_date(std::env::var("SOURCE_DATE_EPOCH").ok().as_deref())?;
     let backend = backend_from_cli(&config, args.diagrams);
+    log::debug!(
+        "build: input={}, output={}, tiers={:?}, diagrams={:?}",
+        args.input,
+        args.output,
+        tiers,
+        backend
+    );
     if backend == DiagramBackendConfig::External && config.diagrams.command.trim().is_empty() {
         return Err(ConfigError(
             "--diagram-command must not be empty with the external backend".to_string(),
         ));
     }
-    if !config.accessibility.pdf_ua && verbosity.includes(Verbosity::Warning) {
-        eprintln!(
-            "warning: accessibility.pdf_ua is off; the PDF is not validated against PDF/UA-1"
-        );
+    if !config.accessibility.pdf_ua {
+        log::warn!("accessibility.pdf_ua is off; the PDF is not validated against PDF/UA-1");
     }
     validate_jobs(args.jobs)?;
 
     let options = Options {
         source_dir: args.input.clone(),
         tiers,
-        verbose: args.verbose,
+        verbose: verbosity.includes(Verbosity::Debug),
         mode: Mode::Build(BuildOptions {
             output: args.output.clone(),
             keep_typst: args.keep_typst.clone(),
@@ -148,16 +162,14 @@ fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, Config
             println!("{pdf} ({pages} pages)");
         }
     }
-    if verbosity.includes(Verbosity::Debug) {
-        eprintln!(
-            "built {} PDFs from {} pages in {:.1}s ({} images, {} diagrams)",
-            outcome.stats.pdfs,
-            outcome.stats.pages,
-            started.elapsed().as_secs_f64(),
-            outcome.stats.images,
-            outcome.stats.diagrams
-        );
-    }
+    log::debug!(
+        "built {} PDFs from {} pages in {:.1}s ({} images, {} diagrams)",
+        outcome.stats.pdfs,
+        outcome.stats.pages,
+        started.elapsed().as_secs_f64(),
+        outcome.stats.images,
+        outcome.stats.diagrams
+    );
 
     let denied = args.deny_unresolved && !outcome.unresolved.is_empty();
     if denied {
@@ -176,11 +188,12 @@ fn build_command(args: BuildArgs, cli_verbosity: Verbosity) -> Result<u8, Config
 fn check_command(args: CheckArgs, verbosity: Verbosity) -> Result<u8, ConfigError> {
     let config = load_config(&args.input, &args.config, None)?;
     let tiers = select_tiers(&config, &args.tiers)?;
+    log::debug!("check: input={}, tiers={:?}", args.input, tiers);
     let options = Options {
         source_dir: args.input.clone(),
         tiers,
         mode: Mode::Check,
-        verbose: false,
+        verbose: verbosity.includes(Verbosity::Debug),
     };
     let outcome = build::run(&config, &options);
     let unresolved = report_unresolved(&config, &outcome.unresolved);
@@ -235,6 +248,7 @@ struct ListItem<'a> {
 fn list_command(args: ListArgs, verbosity: Verbosity) -> Result<u8, ConfigError> {
     let config = load_config(&args.input, &args.config, None)?;
     let tiers = select_tiers(&config, &args.tiers)?;
+    log::debug!("list: input={}, tiers={:?}", args.input, tiers);
     let (sources, diagnostics) = discover::discover(&config, &tiers, &args.input);
     let report = Report::new(&diagnostics, &[], Stats::default());
     if diagnostics.has_errors() {
@@ -344,6 +358,8 @@ mod tests {
         std::fs::write(&path, b"custom").unwrap();
         let cli = Cli {
             verbosity: None,
+            quiet: false,
+            verbose: false,
             command: Command::Init(InitArgs {
                 output: path,
                 force: false,
@@ -382,18 +398,18 @@ mod tests {
             tiers: vec!["required".into()],
             deny_unresolved: false,
             keep_typst: None,
-            quiet: false,
-            verbose: true,
             jobs: Some(1),
             diagrams: Some(DiagramBackend::Off),
             diagram_command: None,
         };
-        let code = build_command(args, Verbosity::Info).unwrap();
+        let code = build_command(args, Verbosity::Debug).unwrap();
         assert_eq!(code, EXIT_OK);
 
         // Test run wrapper
         let cli = Cli {
             verbosity: None,
+            quiet: false,
+            verbose: true,
             command: Command::List(ListArgs {
                 input: Utf8PathBuf::from("tests/fixtures/minimal"),
                 config: None,
@@ -401,10 +417,13 @@ mod tests {
                 format: ReportFormat::Text,
             }),
         };
+        assert_eq!(resolve_verbosity(&cli), Verbosity::Debug);
         assert_eq!(run(cli), ExitCode::from(EXIT_OK));
 
         let cli_err = Cli {
             verbosity: None,
+            quiet: true,
+            verbose: false,
             command: Command::Build(BuildArgs {
                 input: Utf8PathBuf::from("nonexistent"),
                 output: Utf8PathBuf::from("out"),
@@ -412,13 +431,12 @@ mod tests {
                 tiers: vec![],
                 deny_unresolved: false,
                 keep_typst: None,
-                quiet: false,
-                verbose: false,
                 jobs: None,
                 diagrams: None,
                 diagram_command: None,
             }),
         };
+        assert_eq!(resolve_verbosity(&cli_err), Verbosity::Error);
         assert_eq!(run(cli_err), ExitCode::from(EXIT_USAGE));
     }
 
@@ -450,13 +468,11 @@ mod tests {
             tiers: vec![],
             deny_unresolved: true,
             keep_typst: None,
-            quiet: true,
-            verbose: false,
             jobs: Some(1),
             diagrams: Some(DiagramBackend::Off),
             diagram_command: None,
         };
-        assert_eq!(build_command(args, Verbosity::Info).unwrap(), EXIT_CONTENT);
+        assert_eq!(build_command(args, Verbosity::Error).unwrap(), EXIT_CONTENT);
         assert!(output.path().join("required.pdf").is_file());
     }
 
@@ -470,13 +486,11 @@ mod tests {
             tiers: vec![],
             deny_unresolved: false,
             keep_typst: None,
-            quiet: true,
-            verbose: false,
             jobs: None,
             diagrams: Some(DiagramBackend::External),
             diagram_command: Some("  ".into()),
         };
-        let error = build_command(args, Verbosity::Info).unwrap_err();
+        let error = build_command(args, Verbosity::Error).unwrap_err();
         assert!(error.0.contains("--diagram-command must not be empty"));
     }
 

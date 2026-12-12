@@ -737,6 +737,9 @@ impl<'a, 'l> Emitter<'a, 'l> {
                 Event::HardBreak => {
                     self.pos += 1;
                     self.flush_pending(&mut pending, &mut out, &mut position);
+                    if self.in_table {
+                        self.plain.push('\n');
+                    }
                     out.push_str("#linebreak()");
                     position = Position::AfterExpr;
                 }

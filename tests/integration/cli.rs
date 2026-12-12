@@ -558,3 +558,64 @@ fn test_build_single_tier_selection() {
     assert!(!out.path().join("required.pdf").exists());
     assert!(!out.path().join("additional.pdf").exists());
 }
+
+#[test]
+fn test_verbose_flag_logs_across_commands_and_build_phase() {
+    let out = tempfile::tempdir().unwrap();
+    let build = hideo()
+        .args(["build", "-v", "--input"])
+        .arg(fixture("minimal"))
+        .arg("--output")
+        .arg(out.path())
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let build_err = stderr(&build);
+    assert!(build_err.contains("debug: build:"), "{build_err}");
+    assert!(
+        build_err.contains("debug: preparing tier `required`"),
+        "{build_err}"
+    );
+    assert!(
+        build_err.contains("debug: emitting page required/01_intro.md"),
+        "{build_err}"
+    );
+    assert!(
+        build_err.contains("debug: compiling tier `required`"),
+        "{build_err}"
+    );
+    assert!(build_err.contains("debug: built 1 PDFs"), "{build_err}");
+
+    // Global -v before subcommand works on check, list (keeping JSON stdout clean), and init.
+    let check = hideo()
+        .args(["-v", "check", "--input"])
+        .arg(fixture("minimal"))
+        .output()
+        .unwrap();
+    assert!(check.status.success(), "{}", stderr(&check));
+    let check_err = stderr(&check);
+    assert!(check_err.contains("debug: check:"), "{check_err}");
+    assert!(
+        check_err.contains("debug: preparing tier `required`"),
+        "{check_err}"
+    );
+
+    let list = hideo()
+        .args(["list", "--verbose", "--format", "json", "--input"])
+        .arg(fixture("minimal"))
+        .output()
+        .unwrap();
+    assert!(list.status.success(), "{}", stderr(&list));
+    assert!(stderr(&list).contains("debug: list:"), "{}", stderr(&list));
+    let parsed: serde_json::Value = serde_json::from_str(&stdout(&list)).unwrap();
+    assert!(parsed.is_array());
+
+    let init_dir = tempfile::tempdir().unwrap();
+    let init = hideo()
+        .current_dir(init_dir.path())
+        .args(["init", "-v"])
+        .output()
+        .unwrap();
+    assert!(init.status.success(), "{}", stderr(&init));
+    assert!(stderr(&init).contains("debug: init:"), "{}", stderr(&init));
+}

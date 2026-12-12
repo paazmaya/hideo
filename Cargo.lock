@@ -1876,6 +1876,7 @@ dependencies = [
  "clap",
  "image",
  "insta",
+ "log",
  "lopdf",
  "markdown-frontmatter",
  "mermaid-rs-renderer",

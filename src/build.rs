@@ -82,6 +82,11 @@ pub fn run_with_jobs(config: &Config, options: &Options, jobs: Option<usize>) ->
     let mut outcome = Outcome::default();
 
     // All configured tiers are discovered so links into other tiers can be recognised.
+    log::debug!(
+        "discovering tiers {:?} under {}",
+        config.tiers,
+        options.source_dir
+    );
     let (sources, discovery) = discover::discover(config, &config.tiers, &options.source_dir);
     outcome.diagnostics.extend(discovery);
     suppress_warnings(config, &mut outcome.diagnostics);
@@ -107,6 +112,11 @@ pub fn run_with_jobs(config: &Config, options: &Options, jobs: Option<usize>) ->
     };
 
     for tier in selected {
+        log::debug!(
+            "preparing tier `{}` ({} pages)",
+            tier.tier,
+            tier.pages.len()
+        );
         let others: Vec<String> = sources
             .iter()
             .filter(|t| t.tier != tier.tier)
@@ -392,6 +402,7 @@ fn prepare_tier(
     let mut markups = Vec::with_capacity(pages.len());
     let mut body_images = 0;
     for page in &pages {
+        log::debug!("emitting page {} (key `{}`)", page.rel_path, page.key);
         let mut assets = TierAssets {
             store: &mut store,
             diagrams: &mut collector,
@@ -429,6 +440,12 @@ fn prepare_tier(
                     };
                     match theme {
                         Ok(theme) => {
+                            log::debug!(
+                                "rendering {} diagram(s) for tier `{}` using {}",
+                                collector.sources.len(),
+                                tier.tier,
+                                renderer.name()
+                            );
                             let rendered = diagrams::render_all(
                                 &collector,
                                 renderer.as_ref(),
@@ -735,6 +752,10 @@ fn prepare_images(
             }
         };
     let distinct = results.len();
+    log::debug!(
+        "tier `{tier}`: processed {distinct} distinct image(s), {} hero reference(s)",
+        heroes.len()
+    );
 
     let placeholder = images::placeholder(&store.settings);
     let mut use_placeholder = false;
@@ -839,14 +860,23 @@ fn compile_tier(
         suppressed_warnings: config.diagnostics.suppress_warnings.clone(),
         outline_levels: Some(prepared.outline_levels.clone()),
     };
-    let compiled = compile::compile_pdf(&world, &prepared.maps, &settings)?;
     let path = build.output.join(format!("{tier}.pdf"));
+    log::debug!(
+        "compiling tier `{tier}` ({} virtual files) -> {path}",
+        prepared.files.len()
+    );
+    let compiled = compile::compile_pdf(&world, &prepared.maps, &settings)?;
     compile::write_atomically(path.as_std_path(), &compiled.bytes).map_err(|e| {
         vec![HideoError::new(
             ErrorCode::E005,
             format!("cannot write {path}: {e}"),
         )]
     })?;
+    log::debug!(
+        "wrote {path} ({} pages, {} warnings)",
+        compiled.pages,
+        compiled.warnings.len()
+    );
     Ok((path, compiled.pages, compiled.warnings))
 }
 

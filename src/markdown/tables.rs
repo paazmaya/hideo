@@ -18,16 +18,18 @@ pub const AVG_GLYPH_EM: f64 = 0.58;
 /// Tokens at least this long get break opportunities.
 pub const LONG_TOKEN_CHARS: usize = 16;
 pub const ZWSP: char = '\u{200B}';
-/// Line height of table text relative to the font size (about the font's natural line gap).
-pub const LINE_HEIGHT_EM: f64 = 1.3;
+/// Vertical glyph-box height of a line relative to the font size (Readex Pro metrics).
+pub const GLYPH_LINE_EM: f64 = 1.2;
+/// Paragraph leading between wrapped lines in `assets/template.typ` (`set par(leading: 0.75em)`).
+pub const PAR_LEADING_EM: f64 = 0.75;
 /// Vertical cell inset on each side.
 pub const CELL_INSET_Y_PT: f64 = 4.0;
 /// Extra lines from ragged wrapping, relative to the ideal count.
 pub const WRAP_SLACK: f64 = 1.15;
-/// A row estimated taller than this share of the text height may split across pages: the
-/// estimate is rough, and a row that really is taller than a page would otherwise be clipped
-/// and lose text. Shorter rows never split.
-pub const TALL_ROW_SHARE: f64 = 0.7;
+/// A row estimated taller than this share of the page height remaining below the repeating
+/// header may split across pages: the estimate is rough, and a row that exceeds a page
+/// would otherwise be clipped and lose text. Shorter rows never split.
+pub const TALL_ROW_SHARE: f64 = 0.85;
 
 #[derive(Debug, Clone, Default)]
 pub struct Cell {
@@ -183,22 +185,42 @@ fn estimated_row_height(row: &TableRow, layout: &Layout, text_width_pt: f64) -> 
             let fraction = layout.fractions.get(i).copied().unwrap_or(0.0);
             let usable = (fraction * text_width_pt - 2.0 * CELL_INSET_PT).max(size);
             let per_line = (usable / (AVG_GLYPH_EM * size)).max(1.0);
-            let chars = cell.plain.chars().count() as f64;
-            let by_newline = cell.plain.lines().count().max(1) as f64;
-            (chars / per_line * WRAP_SLACK).ceil().max(by_newline)
+            if cell.plain.is_empty() {
+                return 1.0;
+            }
+            cell.plain
+                .split('\n')
+                .map(|segment| {
+                    let chars = segment.chars().count() as f64;
+                    if chars == 0.0 {
+                        1.0
+                    } else {
+                        (chars / per_line * WRAP_SLACK).ceil().max(1.0)
+                    }
+                })
+                .sum::<f64>()
+                .max(1.0)
         })
         .fold(1.0f64, f64::max);
-    lines * size * LINE_HEIGHT_EM + 2.0 * CELL_INSET_Y_PT
+    let text_height = (lines * GLYPH_LINE_EM + (lines - 1.0) * PAR_LEADING_EM) * size;
+    text_height + 2.0 * CELL_INSET_Y_PT
 }
 
-/// Mark the rows that are probably taller than `TALL_ROW_SHARE` of a page's text area.
+/// Mark the rows that are probably taller than `TALL_ROW_SHARE` of the page height left below
+/// the repeating `table.header` row.
 pub fn mark_tall_rows(
     layout: &mut Layout,
     data: &TableData,
     text_width_pt: f64,
     text_height_pt: f64,
 ) {
-    let limit = TALL_ROW_SHARE * text_height_pt;
+    let header_height = if data.header.cells.is_empty() {
+        0.0
+    } else {
+        estimated_row_height(&data.header, layout, text_width_pt)
+    };
+    let available = (text_height_pt - header_height).max(0.0);
+    let limit = TALL_ROW_SHARE * available;
     layout.tall_rows = data
         .rows
         .iter()
@@ -493,6 +515,83 @@ mod tests {
         let l = plan(&d, W);
         assert!((l.fractions.iter().sum::<f64>() - 1.0).abs() < 1e-9);
         assert!(l.fractions.iter().all(|f| *f >= 0.0));
+    }
+
+    #[test]
+    fn test_table_single_column_and_header_only() {
+        let d = data(&["Only"], &[]);
+        let mut l = plan(&d, W);
+        mark_tall_rows(&mut l, &d, W, 700.0);
+        assert_eq!(l.font_size_pt, 8.5);
+        assert!(!l.overflow);
+        assert_eq!(l.fractions.len(), 1);
+        assert!((l.fractions[0] - 1.0).abs() < 1e-9);
+        assert!(l.tall_rows.is_empty());
+
+        let emitted: Vec<String> = emit(&d, &l).into_iter().map(|(t, _)| t).collect();
+        let joined = emitted.join("\n");
+        assert!(joined.contains("align: (left,),"), "{joined}");
+        assert!(joined.contains("table.header([Only]),"), "{joined}");
+    }
+
+    #[test]
+    fn test_table_many_columns_and_narrow_width_overflow() {
+        let headers = ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10"];
+        let row = ["alpha"; 10];
+        let d = data(&headers, &[&row]);
+        let l = plan(&d, 150.0);
+        assert_eq!(l.font_size_pt, 7.0);
+        assert!(l.overflow);
+        assert_eq!(l.fractions.len(), 10);
+        assert!((l.fractions.iter().sum::<f64>() - 1.0).abs() < 1e-9);
+        assert!(l.fractions.iter().all(|f| *f > 0.0));
+    }
+
+    #[test]
+    fn test_table_multiline_newlines_count_toward_tall_rows() {
+        // Explicit line breaks with short lines still occupy many vertical lines.
+        let many_lines = "short\n".repeat(45);
+        let d = data(&["Key", "Value"], &[&["k", many_lines.trim_end()]]);
+        let mut layout = plan(&d, W);
+        mark_tall_rows(&mut layout, &d, W, 700.0);
+        assert_eq!(
+            layout.tall_rows,
+            vec![0],
+            "45 explicit lines exceed safe single-page height"
+        );
+    }
+
+    #[test]
+    fn test_table_subpage_row_with_short_header_is_not_marked_tall() {
+        // ~400 words in the wide column (~55-65% of an A4 text area at 8.5pt) should stay unbroken.
+        let medium = "word ".repeat(400);
+        let d = data(&["Item", "Description"], &[&["A", medium.trim()]]);
+        let mut layout = plan(&d, 481.9);
+        mark_tall_rows(&mut layout, &d, 481.9, 739.8);
+        assert!(
+            layout.tall_rows.is_empty(),
+            "a ~60-70% page row with a 1-line header should not be marked breakable: {:?}",
+            layout.tall_rows
+        );
+    }
+
+    #[test]
+    fn test_table_tall_header_triggers_breakable_on_subpage_row() {
+        // A tall repeating header takes ~250 pt, leaving ~490 pt; a ~520 pt body row (~70% of
+        // full page, but >100% of remaining page) must become breakable so it is not clipped.
+        let header_lines = "hdr\n".repeat(16);
+        let body_lines = "row\n".repeat(33);
+        let d = data(
+            &["Col", header_lines.trim_end()],
+            &[&["1", body_lines.trim_end()]],
+        );
+        let mut layout = plan(&d, 481.9);
+        mark_tall_rows(&mut layout, &d, 481.9, 739.8);
+        assert_eq!(
+            layout.tall_rows,
+            vec![0],
+            "row that exceeds page height minus repeating header must be breakable"
+        );
     }
 
     // ---- property tests (plan 8.3) ------------------------------------------------------
