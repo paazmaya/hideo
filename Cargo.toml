@@ -36,7 +36,7 @@ log = "0.4.35"
 mermaid-rs-renderer = { version = "0.3.1", default-features = false }
 lopdf = { version = "0.48.0", default-features = false, features = ["rayon"] }
 sekien = "=0.5.2"
-merman = "0.12.3"
+merman = { version = "0.13.0", features = ["layout-mermaid-legacy", "parity-svg"] }
 
 [dev-dependencies]
 assert_cmd = "2.2.2"

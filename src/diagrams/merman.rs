@@ -2,7 +2,7 @@
 //!
 //! Uses `merman` (pure Rust, no Node, Chromium, or OS WebView) with deterministic SVG output
 //! and the [`resvg`](https://github.com/linebender/resvg) post-processing pipeline so SVGs
-//! embed cleanly into Typst.
+//! embed cleanly into Typst. Input parsing and layouts use Mermaid 12.4.1 compatibility.
 
 use merman::svg::SvgPipeline;
 use merman::{
@@ -29,6 +29,7 @@ fn build_renderer(theme: &Theme) -> Result<Renderer, DiagramError> {
     let site_config = SourcePresentationConfig::from_value(value);
     Ok(Renderer::new()
         .with_presentation_engine(MermaidEngine::new().with_site_config(site_config))
+        .with_compatibility_policy(merman::CompatibilityPolicy::Mermaid12)
         .with_parse_options(ParseOptions::strict()))
 }
 

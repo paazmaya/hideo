@@ -192,6 +192,7 @@ to use an mmdc-compatible command for every diagram. [`mmdr`](https://github.com
 and [`mmdc`](https://github.com/mermaid-js/mermaid-cli) work with this mode; mmdc also needs
 [Node.js](https://nodejs.org) and a Chromium browser. On Windows use `command = "mmdc.cmd"` if
 `mmdc` is not found. Configure external command arguments with `args`.
+The `merman` backend is configured for Mermaid 12.4.1 compatibility, including its legacy layouts.
 
 Results are cached, so only changed diagrams are rendered again.
 Custom Mermaid themes inherit `Readex Pro` as `fontFamily` at the root and under
