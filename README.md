@@ -14,6 +14,8 @@ WebView backend. Pure-Rust in-process [`merman`](https://crates.io/crates/merman
 [`mermaid-rs-renderer`](https://crates.io/crates/mermaid-rs-renderer) (`mermaid-rs`), as well as
 `mmdc`-compatible external renderers, are also supported out of the box.
 
+![Pile of papers and a red book](./icon.png)
+
 What you get: a full-bleed cover, a contents page with page numbers, one hero image per
 page, working internal links, styled tables whose header row repeats across pages,
 Mermaid diagrams, and an **accessible, tagged PDF that is validated
