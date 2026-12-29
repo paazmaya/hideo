@@ -1,4 +1,4 @@
-# Hideo (秀雄)
+# hideo (秀雄)
 
 > Markdown to PDF book converter with many opinions baked in for full accessibility
 
@@ -23,6 +23,16 @@ against [PDF/UA-1](https://pdfa.org/resource/iso-14289-pdfua/)** on every build.
 the same sources are byte-identical.
 
 The resulting PDF can then be tested for example with [PAC](https://pac.pdf-accessibility.org/en), that has been very helpful in making `hideo` to produce fully accessible PDF documents.
+
+## Background for the project name
+
+The name of the project is for honouring the legacy of Mrs Sonobe Hideo (園部 秀雄),
+who was the 15th head master of
+[Jikishinkageryu Naginatajutsu (直心影流薙刀術)](https://naginata.fi/en/koryu),
+which is an ancient Japanese martial art, focusing the handling of a long pole like weapon
+called naginata.
+
+[Read more about why these martial arts are important for me at `karatejukka.fi`.](https://karatejukka.fi)
 
 ## Install
 
@@ -299,16 +309,6 @@ Cross compile to Windows MSVC target when not using Windows:
 cargo install --locked cargo-xwin
 cargo xwin run --target x86_64-pc-windows-msvc
 ```
-
-## Background for the project name
-
-The name of the project is for honouring the legacy of Mrs Sonobe Hideo (園部 秀雄),
-who was the 15th head master of
-[Jikishinkageryu Naginatajutsu (直心影流薙刀術)](https://naginata.fi/en/koryu),
-which is an ancient Japanese martial art, focusing the handling of a long pole like weapon
-called naginata.
-
-[Read more about why these martial arts are important for me at `karatejukka.fi`.](https://karatejukka.fi)
 
 ## Version history
 

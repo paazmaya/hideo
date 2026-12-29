@@ -1,4 +1,4 @@
-# Changelog
+# Version history for hideo (秀雄)
 
 Notable changes to Hideo (秀雄), following
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
